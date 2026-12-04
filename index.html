@@ -3050,6 +3050,10 @@
       if (host === "threads.net" || host === "threads.com") {
         const m = path.match(/^\/@([A-Za-z0-9._]{1,30})\/post\/([A-Za-z0-9_-]{5,40})(?:\/|$)/);
         const short = path.match(/^\/t\/([A-Za-z0-9_-]{5,40})(?:\/|$)/);
+        // "Share" short links only redirect to the real post; the code in them is not the post's own code,
+        // and a page cannot follow that redirect itself. Recognise them, but there is nothing to embed.
+        const share = path.match(/^\/share\/([A-Za-z0-9_-]{5,40})(?:\/|$)/);
+        if (share) return { kind: "threads", key: `threads-share:${share[1]}`, id: share[1], user: "", url, label: "Threads", noEmbed: true };
         if (!m && !short) return null;
         const code = m ? m[2] : short[1];
         return { kind: "threads", key: `threads:${code}`, id: code, user: m ? m[1] : "", url, label: "Threads" };
@@ -3089,7 +3093,12 @@
             <a href="${escapeHtml(e.url)}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-indigo-300 hover:text-indigo-200">開啟原文</a>
           </div>`;
         let main;
-        if (loaded) {
+        if (e.noEmbed) {
+          main = `<div class="rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-[11px] text-slate-400 leading-relaxed">
+            <span class="block text-xs font-medium text-slate-200">${e.label} 分享短網址</span>
+            這種短網址沒辦法直接預覽。想看到預覽的話，先打開貼文，再從瀏覽器的網址列複製完整網址（裡面有 <span class="font-mono text-slate-300">/@帳號/post/</span> 的那種）貼進來。
+          </div>`;
+        } else if (loaded) {
           main = embedFrameHtml(e, scopeKey);
         } else if (hosted) {
           main = `<div class="rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-[11px] text-slate-400">${e.label} 連結。這個頁面無法載入預覽，在正式上線的網站上才看得到。</div>`;
