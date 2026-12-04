@@ -1995,13 +1995,18 @@
               <i data-lucide="folder-down" class="w-3.5 h-3.5 text-cyan-400"></i>
               本機暫存 Markdown (${files.length} 個檔案)
             </h4>
-            ${files.length ? `
+            ${hasLocalChanges() ? `
               <button id="btn-clear-local" type="button" class="text-[11px] text-rose-400 hover:text-rose-300">
                 ${state.confirmClearLocal ? "再點一次確認（含掛載／採用／釘選／狀態／刪除）" : "清空暫存"}
               </button>
             ` : ""}
           </div>
 
+          ${(state.deleted.nodes.length || state.deleted.logs.length) ? `
+            <div id="local-hidden-note" class="bg-amber-950/25 border border-amber-500/30 rounded-xl px-3 py-2 text-[11px] text-amber-200 leading-relaxed">
+              有 ${state.deleted.nodes.length} 個節點、${state.deleted.logs.length} 筆紀錄在這個瀏覽器裡被刪除（隱藏）。按右上的「清空暫存」會全部恢復。
+            </div>
+          ` : ""}
           ${files.length === 0 ? `
             <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 text-xs text-slate-500">
               ${ghReady ? "沒有待推送的本機暫存。寫入失敗或離線時新增的內容會先放在這裡。" : "目前沒有本機暫存檔。點底部「+ 新增」即可在本機優先模式建立新節點或紀錄。"}
@@ -3168,6 +3173,14 @@
       saveJsonStorage(STORAGE_KEYS.pins, state.pinOverrides);
       saveJsonStorage(STORAGE_KEYS.statusOverrides, state.statusOverrides);
       saveJsonStorage(STORAGE_KEYS.deleted, state.deleted);
+    }
+
+    // Anything in this browser that differs from the loaded data: unsent files, pending field changes, locally hidden items.
+    function hasLocalChanges() {
+      return state.localDrafts.files.length > 0
+        || state.deleted.nodes.length > 0
+        || state.deleted.logs.length > 0
+        || [state.parentOverrides, state.adoptedOverrides, state.pinOverrides, state.statusOverrides].some((o) => Object.keys(o).length > 0);
     }
 
     const SETTABLE_STATUSES = ["active", "exploring", "parked"];
