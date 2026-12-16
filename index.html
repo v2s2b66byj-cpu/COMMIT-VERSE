@@ -954,7 +954,7 @@
           id,
           target_node_id: target,
           type: ["detail", "param", "research", "resource", "log", "revision"].includes(meta.type) ? meta.type : "detail",
-          ...(meta.type === "revision" ? { summary: str(meta.summary, "").trim() } : {}),
+          ...(meta.type === "revision" ? { summary: str(meta.summary, "").trim(), ...(str(meta.node_title, "").trim() ? { node_title: str(meta.node_title, "").trim() } : {}) } : {}),
           title: str(meta.title, id),
           author: str(meta.author || meta.author_ai, "ai"),
           responds_to: cleanIdList(meta.responds_to),
@@ -1494,6 +1494,7 @@
         `target_node_id: ${lg.target_node_id}`,
         `type: ${lg.type || "detail"}`,
         `title: ${yamlQuote(lg.title)}`,
+        ...(lg.type === "revision" && lg.node_title ? [`node_title: ${yamlQuote(lg.node_title)}`] : []),
         ...(lg.type === "revision" ? [`summary: ${yamlQuote(lg.summary || "")}`] : []),
         `author: ${getAuthor(lg)}`,
         ...(respList.length ? [`responds_to: [${respList.join(", ")}]`] : []),
@@ -1783,7 +1784,7 @@
         "- **Append-Only（僅約束 AI）**：請勿修改或刪除既有檔案（`status` / `pinned` / `parents` / `rarity` 僅由我本人維護）。AI 產出請一律輸出完整含 YAML Frontmatter 的 Markdown：",
         `  - 新增子節點：填 \`kind\` (\`topic\` / \`approach\`)、\`parents: [${targetId}]\`、\`status: exploring\`（**勿填 \`adopted\`**）。`,
         `  - 新增細節紀錄：填 \`target_node_id: ${targetId}\`、\`type\` (\`detail\`/\`param\`/\`research\`/\`resource\`/\`log\`)（Log 沒有 \`status\` 欄位）；\`supersedes\` 僅限收斂**同一作者自己的舊版**（跨作者討論請用 \`responds_to: <id>\` 並列回應，不摺疊他人提案）。`,
-        `  - 節點本文過時要更新：不要改節點檔案，新增一筆 \`type: revision\` 的紀錄（\`target_node_id\` 指向該節點），\`title\` 寫這次改了什麼，\`summary\` 寫新的摘要，內文寫**整份新的本文**（不是只寫差異）。作者和目前本文相同時會自動取代、舊版收合；不同時會列為提議，由我決定要不要採用。`,
+        `  - 節點本文過時要更新：不要改節點檔案，新增一筆 \`type: revision\` 的紀錄（\`target_node_id\` 指向該節點），\`title\` 寫這次改了什麼，\`summary\` 寫新的摘要，內文寫**整份新的本文**（不是只寫差異）；要改節點標題就加一行 \`node_title\`。作者和目前本文相同時會自動取代、舊版收合；不同時會列為提議，由我決定要不要採用。`,
         "- **免編時間戳**：`id` 與時間戳由網站貼上時自動生成與去重，你只需提供語意清楚的英文短 slug 或標題即可。",
         ""
       ];
@@ -2698,7 +2699,7 @@
                 id: lid,
                 target_node_id: targetId,
                 type: ["detail", "param", "research", "resource", "log", "revision"].includes(meta.type) ? meta.type : "research",
-                ...(meta.type === "revision" ? { summary: String(meta.summary || "").trim() } : {}),
+                ...(meta.type === "revision" ? { summary: String(meta.summary || "").trim(), ...(String(meta.node_title || "").trim() ? { node_title: String(meta.node_title).trim() } : {}) } : {}),
                 title: meta.title || "AI 研究紀錄",
                 author: safeAuthor,
                 responds_to: respList,
@@ -4336,20 +4337,20 @@
         const revs = byTarget[n.id];
         if (!revs) return n;
         revs.sort((a, b) => (revisionOrderKey(a) < revisionOrderKey(b) ? -1 : 1));
-        let cur = { author: getAuthor(n), summary: n.summary || "", body: n.body || "", log: null };
+        let cur = { author: getAuthor(n), title: n.title || "", summary: n.summary || "", body: n.body || "", log: null };
         const history = [];
         const rejected = [];
         revs.forEach((lg) => {
           const a = getAuthor(lg);
           if (a === "me" || a === cur.author) {
             history.push(cur);
-            cur = { author: a, summary: lg.summary ? lg.summary : cur.summary, body: lg.body || "", log: lg };
+            cur = { author: a, title: lg.node_title ? lg.node_title : cur.title, summary: lg.summary ? lg.summary : cur.summary, body: lg.body || "", log: lg };
           } else {
             rejected.push(lg);
           }
         });
         info[n.id] = { current: cur, history, rejected };
-        return cur.log ? { ...n, summary: cur.summary, body: cur.body } : n;
+        return cur.log ? { ...n, title: cur.title, summary: cur.summary, body: cur.body } : n;
       });
       return { nodes: out, info };
     }
@@ -4386,6 +4387,7 @@
             ${v.log ? `<span class="text-slate-500">${escapeHtml(revisionTimeLabel(v.log.id))}</span>` : ""}
           </div>
           ${v.log ? `<div class="text-[11px] text-slate-400">這一版改了：${escapeHtml(v.log.title)}</div>` : ""}
+          ${v.title && v.title !== head.title ? `<div data-old-title class="text-[11px] text-slate-400">當時的標題：${escapeHtml(v.title)}</div>` : ""}
           ${v.summary ? `<div class="text-[11px] text-slate-400">摘要：${escapeHtml(v.summary)}</div>` : ""}
           ${v.body ? `<pre class="whitespace-pre-wrap font-sans text-[11px] text-slate-400 leading-relaxed">${renderBodyHtml(v.body, false)}</pre>` : `<div class="text-[11px] text-slate-600">（沒有內文）</div>`}
           ${v.log ? `<div class="text-[10px] font-mono text-slate-500 break-all">${escapeHtml(v.log.id)}.md</div>` : ""}
@@ -4398,6 +4400,7 @@
             <span class="text-slate-500">${escapeHtml(revisionTimeLabel(lg.id))}</span>
           </div>
           <div class="text-[11px] text-slate-300">想改的是：${escapeHtml(lg.title)}</div>
+          ${lg.node_title ? `<div data-proposed-title class="text-[11px] text-slate-400">標題改成：${escapeHtml(lg.node_title)}</div>` : ""}
           ${lg.summary ? `<div class="text-[11px] text-slate-400">摘要：${escapeHtml(lg.summary)}</div>` : ""}
           <pre class="whitespace-pre-wrap font-sans text-[11px] text-slate-400 leading-relaxed">${renderBodyHtml(lg.body, false)}</pre>
           <div class="text-[10px] font-mono text-slate-500 break-all">${escapeHtml(lg.id)}.md</div>
@@ -4445,16 +4448,22 @@
       const proposal = proposalId ? g.logMap[proposalId] : null;
       state.reviseCtx = { nodeId, proposalId: proposal ? proposal.id : null, busy: false };
       const src = proposal || { summary: n.summary, body: n.body };
-      document.getElementById("revise-modal-title").textContent = `更新內文：${n.title}`;
+      const titleValue = (proposal && proposal.node_title) || n.title || "";
+      document.getElementById("revise-modal-title").textContent = `更新標題與內文：${n.title}`;
       document.getElementById("revise-body").innerHTML = `
         <form id="form-revise" class="space-y-3">
-          <p class="text-[11px] text-slate-400 leading-relaxed">存檔後，現在的內文會收進「舊版內文」，不會被刪掉。節點檔案本身不會改，這次更新是另外新增的一個檔案。</p>
+          <p class="text-[11px] text-slate-400 leading-relaxed">標題、摘要、內文都可以改，只改其中一項也行。存檔後，現在的版本會收進「舊版內文」，不會被刪掉。節點檔案本身不會改，這次更新是另外新增的一個檔案。</p>
           ${proposal ? `<p id="revise-proposal-note" class="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2 leading-relaxed">下面已經帶入 ${escapeHtml(getAuthor(proposal))} 提議的內容，可以先改再存。存檔後會以你的名義成為新的一版。</p>` : ""}
           <div>
             <label class="block text-[11px] text-slate-400 mb-1">這次改了什麼</label>
             <input id="rev-note" type="text" required placeholder="例如：已實測，改掉「還沒驗證」的說法"
               value="${proposal ? escapeHtml(`採用 ${getAuthor(proposal)} 的提議：${proposal.title}`) : ""}"
               class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">標題</label>
+            <input id="rev-title" type="text" value="${escapeHtml(titleValue)}"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-slate-100 focus:outline-none focus:border-amber-400" />
           </div>
           <div>
             <label class="block text-[11px] text-slate-400 mb-1">摘要</label>
@@ -4488,11 +4497,13 @@
       const n = g.nodeMap[ctx.nodeId];
       if (!n) return;
       const note = document.getElementById("rev-note").value.trim();
+      const title = document.getElementById("rev-title").value.trim() || String(n.title || "");
+      const titleChanged = title !== String(n.title || "").trim();
       const summary = document.getElementById("rev-summary").value.trim();
       const body = document.getElementById("rev-body").value.replace(/\s+$/, "");
       if (!note) { showToast("請寫一句這次改了什麼"); return; }
-      if (summary === String(n.summary || "").trim() && body === String(n.body || "").replace(/\s+$/, "")) {
-        showToast("摘要和內文都沒有變，沒有東西可以存");
+      if (!titleChanged && summary === String(n.summary || "").trim() && body === String(n.body || "").replace(/\s+$/, "")) {
+        showToast("標題、摘要和內文都沒有變，沒有東西可以存");
         return;
       }
       ctx.busy = true;
@@ -4505,6 +4516,7 @@
         target_node_id: ctx.nodeId,
         type: "revision",
         title: note,
+        ...(titleChanged ? { node_title: title } : {}),
         summary: summary || String(n.summary || ""),
         author: "me",
         responds_to: ctx.proposalId ? [ctx.proposalId] : [],
@@ -4994,10 +5006,10 @@
                 <i data-lucide="eye" class="w-4 h-4"></i>
                 <span>預覽</span>
               </button>
-              <button id="btn-revise-node" type="button" title="寫一份新的摘要和內文，舊的收進舊版"
+              <button id="btn-revise-node" type="button" title="改標題，或寫一份新的摘要和內文；舊的收進舊版"
                 class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium px-3.5 py-2.5 rounded-xl transition">
                 <i data-lucide="file-pen-line" class="w-4 h-4"></i>
-                <span>更新內文</span>
+                <span>更新標題／內文</span>
               </button>
             </div>
 

@@ -121,6 +121,7 @@ id: 20261210-2030-example-subtopic-claude-revision
 target_node_id: example-subtopic
 type: revision
 title: "這次改了什麼，例如：已實測，改掉還沒驗證的說法"
+node_title: "節點的新標題（不改標題就不要寫這一行）"
 summary: "新的摘要，一兩句話"
 author: claude
 responds_to: []
@@ -131,7 +132,8 @@ tags: []
 ```
 
 - 內文寫整份新的本文，網站會用它取代節點頁上顯示的本文。節點檔案本身不會變。
-- `summary` 省略時沿用原本的摘要。
+- `summary` 省略時沿用原本的摘要；`node_title` 省略時標題不變。注意 `title` 是這次改了什麼的說明，不是節點的標題。
+- 節點檔案裡的 `title` 是建立當時的標題。之後如果用改版改過名字，網站顯示的是新的；要查哪些節點改過名字，用 `grep -l "^node_title:" logs/*.md`。
 - 同一個節點可以改很多次，網站顯示時間最新、而且可以套用的那一版。
 - `supersedes` 留空。改版紀錄不會出現在一般的紀錄列表裡。
 - 寫完紀錄後，如果節點本文和最新的紀錄對不上（例如本文還寫「還沒驗證」，紀錄已經有實測結果），順手補一筆改版。
