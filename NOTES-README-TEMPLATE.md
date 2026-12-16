@@ -14,7 +14,7 @@ https://v2s2b66byj-cpu.github.io/COMMIT-VERSE/
 
 1. **只增不改**：不修改、不刪除 `nodes/` 和 `logs/` 裡既有的檔案。要補充內容，就新增一筆紀錄，或新增一個子節點。
 2. **作者如實填寫**：`author` 填自己的名字，例如 `claude`、`gemini`、`chatgpt`。`me` 只代表 repo 擁有者本人，AI 不可使用。
-3. **這些欄位只由擁有者維護**：節點的 `parents`、`adopted_in`、`pinned`、`status`。新節點的 `status` 一律填 `exploring`，不要填 `adopted_in` 和 `pinned`。
+3. **這些欄位只由擁有者維護**：節點的 `parents`、`adopted_in`、`pinned`、`status`、`rarity`。新節點的 `status` 一律填 `exploring`，不要填 `adopted_in`、`pinned` 和 `rarity`。
 4. **`adopted_in` 的意思是「目前在用」**，不是「其他方案被否決」。沒被採用的方案仍可繼續展開與比較，不需要避開。
 5. **`supersedes` 只能收自己的舊版**：同一個作者、同一個節點底下的紀錄。要回應別人的紀錄請用 `responds_to`，兩筆會並列顯示。
 6. **id 等於檔名去掉 `.md`**，只用英數字和 `-`、`_`、`.`，開頭必須是英數字。不合規則的檔案會被網站略過。
@@ -77,13 +77,16 @@ tags: [Tag1, Tag2]
 - `kind`：`project`（根專案，`parents: []`）、`topic`（子議題）、`approach`（具體方案）。
 - `status`：`active`（進行中）、`exploring`（探索中）、`parked`（暫停）。
 
-擁有者可能另外加上這兩個欄位，AI 不要寫：
+擁有者可能另外加上這三個欄位，AI 不要寫：
 
 ```yaml
 pinned: true
+rarity: legendary
 adopted_in:
   - [root-project-id, direct-parent-id]
 ```
+
+`rarity` 是擁有者自己給節點的等級標籤，四選一：`rare`（精良）、`epic`（史詩）、`legendary`（傳說）、`mythic`（神話）。沒有這一行就是沒有標籤。
 
 `adopted_in` 的每一項是一段路徑：從這條路徑走進來時，這個方案是目前採用的。同一個方案可以在一個專案採用中、在另一個專案只是候選。
 
