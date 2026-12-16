@@ -4744,7 +4744,7 @@
       const q = state.query.trim().toLowerCase();
       const terms = searchTerms(q);
       const hits = new Map();
-      const baseList = (onlyRoots && !terms.length)
+      const baseList = (onlyRoots && !terms.length && !state.rarityFilter)
         ? g.nodes.filter((n) => !(n.parents || []).length)
         : g.nodes;
 
@@ -4779,6 +4779,8 @@
           <!-- Recent writes -->
           ${onlyRoots && !terms.length ? renderRecentWrites(g) : ""}
 
+          ${onlyRoots && state.rarityFilter ? `
+            <p id="rarity-filter-note" class="text-[11px] text-slate-400 px-1">${RARITY_META[state.rarityFilter].emoji} ${RARITY_META[state.rarityFilter].label}：${filtered.length} 個節點，包含各層的子節點。再按一次色點回到根專案。</p>` : ""}
           <!-- Filters + View Mode Toggle -->
           <div class="flex flex-wrap items-center gap-1.5">
             ${!onlyRoots ? ["全部", "project", "topic", "approach"].map((k) => `
