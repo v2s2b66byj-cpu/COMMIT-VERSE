@@ -14,7 +14,7 @@ https://v2s2b66byj-cpu.github.io/COMMIT-VERSE/
 
 1. **只增不改**：不修改、不刪除 `nodes/` 和 `logs/` 裡既有的檔案。要補充內容，就新增一筆紀錄，或新增一個子節點。
 2. **作者如實填寫**：`author` 填自己的名字，例如 `claude`、`gemini`、`chatgpt`。`me` 只代表 repo 擁有者本人，AI 不可使用。
-3. **這些欄位只由擁有者維護**：節點的 `parents`、`adopted_in`、`pinned`、`status`、`rarity`。新節點的 `status` 一律填 `exploring`，不要填 `adopted_in`、`pinned` 和 `rarity`。
+3. **這些欄位只由擁有者維護**：節點的 `parents`、`adopted_in`、`pinned`、`status`、`rarity`。新節點的 `status` 一律填 `exploring`，不要填 `adopted_in`、`pinned` 和 `rarity`。你可以向擁有者提建議，例如哪個節點值得標成哪個等級、狀態該不該改、該採用哪個方案：在回覆裡說明建議和理由，由擁有者自己到網站上設定，不要寫進檔案。
 4. **`adopted_in` 的意思是「目前在用」**，不是「其他方案被否決」。沒被採用的方案仍可繼續展開與比較，不需要避開。
 5. **`supersedes` 只能收自己的舊版**：同一個作者、同一個節點底下的紀錄。要回應別人的紀錄請用 `responds_to`，兩筆會並列顯示。
 6. **id 等於檔名去掉 `.md`**，只用英數字和 `-`、`_`、`.`，開頭必須是英數字。不合規則的檔案會被網站略過。
