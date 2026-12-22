@@ -1977,6 +1977,64 @@
       return lines.join("\n");
     }
 
+    // A node as a FieldDesk batch work order, ready to paste into FieldDesk's 批次工單. Two kinds:
+    // "build" asks an agent to carry out what the node describes; "repair" asks it to check the node text against its notes and fix the notes.
+    // FieldDesk reads "標籤：" at the start of a line as a new field and a line of dashes as the next order, so such lines are defused.
+    function buildNodeTaskText(nodeId, mode, trailArg) {
+      const g = buildGraphIndex();
+      const n = g.nodeMap[nodeId];
+      if (!n) return "";
+      const paths = g.getBreadcrumbPaths(nodeId);
+      let trail = Array.isArray(trailArg) ? trailArg : state.navTrail;
+      if (!paths.some((p) => p.join("/") === trail.join("/"))) trail = paths[0] || [nodeId];
+      const titleOf = (id) => (g.nodeMap[id] ? g.nodeMap[id].title : id);
+      const oneLine = (s) => String(s || "").replace(/\s+/g, " ").trim();
+      const safe = (s) => String(s || "").trim().split("\n")
+        .map((l) => (/^[\s>*#-]*(名稱|執行者|模型|優先級|專案|Repo|前情提要|目標|限制|驗收|道具)[\s*]*[：:]/.test(l) || /^\s*-{3,}\s*$/.test(l) ? "· " + l : l))
+        .join("\n");
+      const logs = (g.logsByNode[nodeId] || []).filter((lg) => !g.supersededMap[lg.id]);
+      const title = oneLine(n.title);
+      const source = `來自 COMMIT-VERSE 節點「${trail.map((id) => oneLine(titleOf(id))).join(" > ")}」（${nodeId}）。`;
+      const logList = logs.length ? [`底下有 ${logs.length} 筆紀錄：`, ...logs.slice(0, 12).map((lg) => `· ${oneLine(lg.title)}（${lg.id}）`)] : ["底下還沒有紀錄。"];
+      const project = trail.length > 1 ? [`專案：${oneLine(titleOf(trail[0]))}`] : [];
+      const order = mode === "repair" ? [
+        `名稱：${`修復筆記矛盾：${title}`.slice(0, 60)}`,
+        ...project,
+        `前情提要：${source}`,
+        "這個節點的本文可能有錯誤、已經過時，或和底下的紀錄互相矛盾，需要核對後更新筆記。",
+        ...logList,
+        "節點目前的本文：",
+        safe(n.body) || "（空白）",
+        `目標：核對節點「${title}」（${nodeId}）的摘要、本文與底下的紀錄，找出錯誤、過時或互相矛盾的地方，並更新筆記。`,
+        "1. 用 COMMIT-VERSE 的 MCP 工具讀資料：get_node 讀本文與紀錄清單，get_log 逐筆讀相關紀錄。沒有 MCP 時，依筆記 repo README 的規則讀檔。",
+        "2. 列出每一處問題：本文怎麼寫、哪一筆紀錄怎麼寫、你判斷哪一個正確，以及依據。",
+        "3. 能判斷的，用 revise_node 提交一份修正後的完整本文，change_note 寫明改了哪幾處。摘要過時就一併更新。",
+        "4. 無法判斷哪一個正確的，不要改，列在回報的「需要決策」。",
+        "限制：只新增，不修改也不刪除筆記 repo 裡既有的檔案。",
+        "author 填你自己的名字。不要更動狀態、等級、採用與釘選。",
+        "不確定的內容不要猜，也不要為了消除矛盾而刪掉資訊。",
+        "驗收：",
+        "每一處問題都列出本文與紀錄的出處",
+        "已提交改版，或說明為什麼不需要改",
+        "無法判斷的項目已列為待決策"
+      ] : [
+        `名稱：${title.slice(0, 60)}`,
+        ...project,
+        `前情提要：${source}`,
+        safe(n.summary),
+        ...(n.body ? logList : []),
+        `目標：依照這個節點的內容進行開發。動手前先確認內容和現況相符；發現筆記有錯或做不到的地方，先回報，不要自行改變做法。`,
+        `完成後，在節點（${nodeId}）底下新增一筆進度紀錄（COMMIT-VERSE MCP 的 add_log，type 填 log），寫明做了什麼、和筆記不同的地方。`,
+        "節點內容：",
+        safe(n.body) || safe(n.summary) || title,
+        "驗收：",
+        "成果與節點描述相符",
+        "和節點描述不同的地方已在回報說明",
+        "已在節點底下新增進度紀錄"
+      ];
+      return order.filter(Boolean).join("\n") + "\n";
+    }
+
     function buildIndexContext() {
       const g = buildGraphIndex();
       const roots = g.nodes.filter((n) => !(n.parents || []).length);
@@ -5123,6 +5181,16 @@
                 <i data-lucide="eye" class="w-4 h-4"></i>
                 <span>預覽</span>
               </button>
+              <button id="btn-copy-node-task" type="button" title="把這個節點整理成 FieldDesk 的開發工單，貼到 FieldDesk 的批次工單就會變成待派遣任務"
+                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium px-3.5 py-2.5 rounded-xl transition">
+                <i data-lucide="folder-kanban" class="w-4 h-4"></i>
+                <span>開發工單</span>
+              </button>
+              <button id="btn-copy-node-repair" type="button" title="複製一張 FieldDesk 工單，請 AI 核對這個節點的本文與紀錄，修正錯誤與矛盾"
+                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium px-3.5 py-2.5 rounded-xl transition">
+                <i data-lucide="triangle-alert" class="w-4 h-4"></i>
+                <span>修復矛盾</span>
+              </button>
               <button id="btn-revise-node" type="button" title="改標題，或寫一份新的摘要和內文；舊的收進舊版"
                 class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium px-3.5 py-2.5 rounded-xl transition">
                 <i data-lucide="file-pen-line" class="w-4 h-4"></i>
@@ -5457,6 +5525,10 @@
             copyText(buildRecursiveNodeContext(nid), "已複製遞迴 AI Context（含所有子孫）！");
           });
         }
+        [["btn-copy-node-task", "build", "已複製開發工單，貼到 FieldDesk 的批次工單"], ["btn-copy-node-repair", "repair", "已複製修復工單，貼到 FieldDesk 的批次工單"]].forEach(([id, mode, msg]) => {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener("click", () => copyText(buildNodeTaskText(nid, mode), msg));
+        });
         const prevBtn = document.getElementById("btn-preview-node-ctx");
         if (prevBtn) {
           prevBtn.addEventListener("click", () => {
