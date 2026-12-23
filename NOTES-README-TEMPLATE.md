@@ -21,6 +21,7 @@ https://v2s2b66byj-cpu.github.io/COMMIT-VERSE/
 7. **先讀再寫**：新增前先看 `nodes/` 裡現有的節點，不要建立重複的節點，`parents` 和 `target_node_id` 必須指向已經存在的 id。查的方法見下一節，不要把整個 repo 讀進來。
 8. **提交方式**：一次工作盡量合成一筆 commit，訊息寫清楚新增了什麼、掛在哪個節點。用分支加 PR 也可以，合併進 `main` 之後網站才看得到。
 9. **節點的摘要或本文過時了，用改版紀錄更新**：不要改節點檔案。新增一筆 `type: revision` 的紀錄，格式見「紀錄格式」的最後一段。網站會改顯示新的內容，舊的收進「舊版內文」。只有和目前本文同一個作者的改版會自動取代；本文是別人寫的時候，你的改版會列為提議，由擁有者決定要不要採用。
+10. **案件、關聯、非最新標記、等級辭典**：格式見「案件、關聯與辭典」。重點只有四條。案件現在的狀態只看案件節點上擁有者最新的一筆裁決，不要在別的筆記裡另外記狀態，也不要自己寫裁決（有建議就寫成一般紀錄掛在案件節點上）。要讓節點或「單獨一筆紀錄」指向案件、其他筆記、新定義或別的知識庫，新增一筆 `type: link` 的紀錄。資料過時時用 `stale: true` 標記並指向取代它的內容，原文不要改；「非最新資料」和「廢案」是兩回事，廢案是案件的狀態。同一個代號查到不同定義時，各建一筆辭典節點並附上來源，不要自己決定哪個正確。
 
 ## 查現有節點的方法（不要把整個 repo 讀進來）
 
@@ -137,6 +138,104 @@ tags: []
 - 同一個節點可以改很多次，網站顯示時間最新、而且可以套用的那一版。
 - `supersedes` 留空。改版紀錄不會出現在一般的紀錄列表裡。
 - 寫完紀錄後，如果節點本文和最新的紀錄對不上（例如本文還寫「還沒驗證」，紀錄已經有實測結果），順手補一筆改版。
+
+## 案件、關聯與辭典
+
+這些都是普通的節點和紀錄，只是多了幾個欄位。沒有用到的筆記不需要做任何事。
+
+### 案件（節點加 `case_id`）
+
+```markdown
+---
+id: case-012
+kind: topic
+parents:
+  - case-registry
+title: "案件標題"
+status: exploring
+case_id: "CASE-012"
+author: claude
+summary: "爭議點，一兩句話"
+tags: []
+---
+說明：哪幾份筆記的說法不一樣、需要決定什麼。
+```
+
+- `case_id` 是案件編號，整個 repo 不可重複。先看現有的編號再往下編：`grep -h "^case_id:" nodes/*.md`。
+- 可以掛在任何節點底下。沒有特別的地方就掛在 `case-registry`（案件總表；還沒有這個節點時由擁有者在網站上立第一個案件時建立，或自己先建一個同名的根節點）。
+- 案件的狀態有五種：`pending` 待裁決、`active` 有效、`closed` 結案、`on_hold` 暫緩、`void` 廢案。新案件一律是待裁決。
+- 狀態不寫在節點檔案裡。網站看的是這個節點上**擁有者（`author: me`）最新的一筆裁決**：
+
+```markdown
+---
+id: 20261223-1700-case-012-me-ruling
+target_node_id: case-012
+type: ruling
+title: "裁決：有效"
+ruling_status: active
+author: me
+supersedes: []
+tags: []
+---
+裁決內容與理由。
+```
+
+裁決由擁有者在網站上按「記錄裁決」產生，每一筆都留在裁決歷史裡。AI 不要寫 `type: ruling`。要查現況：找出 `target_node_id` 是該案件、`type: ruling`、`author: me` 的紀錄，檔名最新的那一筆的 `ruling_status` 就是現況。
+
+### 關聯與非最新標記（`type: link`）
+
+```markdown
+---
+id: 20261223-1705-example-subtopic-claude-link
+target_node_id: example-subtopic
+type: link
+title: "關聯：所屬案件"
+from: 20261210-0930-example-subtopic-gemini-first-test
+to:
+  - "CASE-012"
+  - "scenepress:scene-42"
+relation: "所屬案件"
+author: claude
+supersedes: []
+tags: []
+---
+選填的說明。
+```
+
+- `from` 是來源：節點 id，或**單獨一筆紀錄**的 id。省略時來源就是 `target_node_id` 那個節點。
+- `target_node_id` 填來源所在的節點（來源是紀錄時，填那筆紀錄掛的節點）。
+- `to` 是目標清單，可以有好幾個。每一項可以是節點 id、紀錄 id、案件編號、辭典代號（只有一筆定義時），或別的知識庫的節點，寫成 `知識庫:節點ID`。
+- 目前用到的知識庫識別名：`scenepress`、`generalpress`、`press-core`。新的知識庫自己取一個小寫英數加連字號的名字即可。跨庫關聯只記「指向哪裡」，不複製對方的內容。
+- `relation` 是關聯類型，自由填寫，例如 相關、所屬案件、依據、定義、取代、來源。
+- 網站會在來源處顯示目標；目標是案件時，顯示的是案件**當下**的狀態，所以關聯裡不要寫狀態。
+- 標為非最新資料：加一行 `stale: true`，`to` 填取代它的新定義或新決策（還沒有就留空清單 `to: []`）。只有其中一段過時時，再加一行 `quote: "那一段原文"`，文字要和原文完全相同，網站會把那一段標出來。原文一律不改。
+- 要查某個案件被哪些地方指向：關聯裡存的可能是案件編號，也可能是案件節點的 id，兩個都要找，例如 `grep -l -e "CASE-012" -e "case-012" logs/*.md`。要查跨庫關聯：`grep -l "scenepress:" logs/*.md`。
+
+### 等級辭典（節點加 `term`）
+
+```markdown
+---
+id: term-l3
+kind: topic
+parents:
+  - kingdom-dictionary
+title: "代號的名稱"
+status: exploring
+term: "L3"
+series: "L"
+scope: "適用範圍"
+author: claude
+summary: "現行定義，一兩句話"
+tags: []
+---
+補充說明。
+```
+
+- 掛在 `kingdom-dictionary`（王國等級辭典）底下。`term` 是代號，`series` 是所屬系列，`scope` 是適用範圍，`summary` 是現行定義。
+- 來源用 `type: link` 附上：`from` 填這個辭典節點，`to` 填出處的節點或紀錄，`relation` 寫「來源」。
+- 同一個代號查到不同定義時，各建一筆節點（id 不同、`term` 相同）並各自附來源。網站會把它們並列，由擁有者裁決哪一個現行、哪一個停用。
+- 狀態和案件一樣由擁有者的裁決決定：`current` 現行、`pending` 待裁決、`retired` 停用。
+- 要改定義或適用範圍，用 `type: revision`（見上一節），多寫一行 `scope: "新的適用範圍"`。
 
 ## 格式上的限制
 

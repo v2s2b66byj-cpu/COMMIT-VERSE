@@ -4,6 +4,8 @@
 //   node mcp/server.mjs --setup   設定筆記 repo 與 Token（只需一次）
 //   node mcp/server.mjs --check   測試連線
 //   node mcp/server.mjs           由 AI 工具啟動（stdio）
+//   node mcp/server.mjs call <工具名稱> '<JSON 參數>'   從命令列直接呼叫一個工具（例如 list_links、add_link）
+//   node mcp/server.mjs tools     列出所有工具
 import fs from 'node:fs'
 import {homedir} from 'node:os'
 import path from 'node:path'
@@ -15,6 +17,11 @@ const API = (process.env.COMMIT_VERSE_API || 'https://api.github.com').replace(/
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const LOG_TYPES = ['detail', 'param', 'research', 'resource', 'log']
 const BODY_LIMIT = 100000
+// 案件與辭典的狀態只由擁有者的裁決（type: ruling）決定；關聯（type: link）可以從節點或單一筆紀錄出發。
+const CASE_STATUS = {pending: '待裁決', active: '有效', closed: '結案', on_hold: '暫緩', void: '廢案'}
+const TERM_STATUS = {current: '現行', pending: '待裁決', retired: '停用'}
+const RECORD_TYPES = ['revision', 'ruling', 'link']
+const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/, EXT_RE = /^([A-Za-z0-9][A-Za-z0-9-]{0,39}):([^\s,\[\]"']+)$/
 
 function readConfig() {
   let file = {}
@@ -95,20 +102,30 @@ function readItem(file, raw) {
   const common = {id, title: text(meta.title, id), author: authorOf(meta), tags: Array.isArray(meta.tags) ? meta.tags.map(String) : [], body}
   if (file.startsWith('nodes/')) {
     const parents = idList(meta.parents)
+    const caseId = text(meta.case_id).trim(), term = text(meta.term).replace(/\s+/g, ' ').trim()
     return {...common, parents, kind: !parents.length ? 'project' : meta.kind === 'approach' ? 'approach' : 'topic',
-      status: ['active', 'exploring', 'adopted', 'parked'].includes(meta.status) ? meta.status : 'exploring', summary: text(meta.summary)}
+      status: ['active', 'exploring', 'adopted', 'parked'].includes(meta.status) ? meta.status : 'exploring', summary: text(meta.summary),
+      caseId: CASE_ID_RE.test(caseId) ? caseId : '', term, series: term ? text(meta.series).trim() : '', scope: term ? text(meta.scope).trim() : ''}
   }
   const target = text(meta.target_node_id).trim()
   if (!ID_RE.test(target)) throw new Error('缺少 target_node_id')
-  return {...common, target, type: [...LOG_TYPES, 'revision'].includes(meta.type) ? meta.type : 'detail',
-    summary: text(meta.summary).trim(), nodeTitle: text(meta.node_title).trim(), respondsTo: idList(meta.responds_to), supersedes: idList(meta.supersedes)}
+  const from = text(meta.from).trim()
+  return {...common, target, type: [...LOG_TYPES, ...RECORD_TYPES].includes(meta.type) ? meta.type : 'detail',
+    summary: text(meta.summary).trim(), nodeTitle: text(meta.node_title).trim(), respondsTo: idList(meta.responds_to), supersedes: idList(meta.supersedes),
+    scope: text(meta.scope).trim(), rulingStatus: text(meta.ruling_status).trim(), from: ID_RE.test(from) ? from : '',
+    to: (Array.isArray(meta.to) ? meta.to : meta.to ? [meta.to] : []).map(x => String(x).trim()).filter(Boolean).slice(0, 20),
+    relation: text(meta.relation).trim(), stale: meta.stale === true || meta.stale === 'true', quote: text(meta.quote).trim()}
 }
 const quote = v => JSON.stringify(String(v ?? ''))
 const tagList = tags => `[${(tags || []).map(t => String(t).replace(/[\[\],"']/g, ' ').replace(/(^|\s)#+/g, '$1').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ')}]`
 const nodeMarkdown = n => ['---', `id: ${n.id}`, `kind: ${n.kind}`, 'parents:' + (n.parents.length ? '\n' + n.parents.map(p => `  - ${p}`).join('\n') : ' []'),
-  `title: ${quote(n.title)}`, 'status: exploring', `author: ${n.author}`, `summary: ${quote(n.summary)}`, `tags: ${tagList(n.tags)}`, '---', n.body].join('\n').trim() + '\n'
+  `title: ${quote(n.title)}`, 'status: exploring', ...n.caseId ? [`case_id: ${quote(n.caseId)}`] : [],
+  ...n.term ? [`term: ${quote(n.term)}`, `series: ${quote(n.series)}`, `scope: ${quote(n.scope)}`] : [], `author: ${n.author}`, `summary: ${quote(n.summary)}`, `tags: ${tagList(n.tags)}`, '---', n.body].join('\n').trim() + '\n'
 const logMarkdown = l => ['---', `id: ${l.id}`, `target_node_id: ${l.target}`, `type: ${l.type}`, `title: ${quote(l.title)}`,
   ...l.type === 'revision' && l.nodeTitle ? [`node_title: ${quote(l.nodeTitle)}`] : [], ...l.type === 'revision' ? [`summary: ${quote(l.summary)}`] : [],
+  ...l.type === 'revision' && l.scope ? [`scope: ${quote(l.scope)}`] : [],
+  ...l.type === 'link' ? [...l.from ? [`from: ${l.from}`] : [], 'to:' + (l.to.length ? '' : ' []'), ...l.to.map(t => `  - ${quote(t)}`), `relation: ${quote(l.relation)}`,
+    ...l.stale ? ['stale: true'] : [], ...l.quote ? [`quote: ${quote(l.quote)}`] : []] : [],
   `author: ${l.author}`, ...l.respondsTo.length ? [`responds_to: [${l.respondsTo.join(', ')}]`] : [], `supersedes: [${l.supersedes.join(', ')}]`, `tags: ${tagList(l.tags)}`, '---', l.body].join('\n').trim() + '\n'
 
 // ---- 讀取整個筆記 repo。檔案內容依 blob sha 快取在本機，之後只抓有變動的檔案 ----
@@ -142,16 +159,66 @@ async function load() {
   for (const l of revisions) {
     const n = nodes.get(l.target)
     if (!n) continue
-    if (l.author === 'me' || l.author === (n.textAuthor || n.author)) Object.assign(n, {textAuthor: l.author, title: l.nodeTitle || n.title, summary: l.summary || n.summary, body: l.body, revised: l.id, proposals: 0})
+    if (l.author === 'me' || l.author === (n.textAuthor || n.author)) Object.assign(n, {textAuthor: l.author, title: l.nodeTitle || n.title, summary: l.summary || n.summary, scope: n.term ? l.scope || n.scope : n.scope, body: l.body, revised: l.id, proposals: 0})
     else n.proposals = (n.proposals || 0) + 1
   }
   const superseded = new Set()
-  for (const l of logs.values()) if (l.type !== 'revision') for (const old of l.supersedes) {
+  for (const l of logs.values()) if (!RECORD_TYPES.includes(l.type)) for (const old of l.supersedes) {
     const o = logs.get(old)
-    if (o && o.type !== 'revision' && o.target === l.target && (l.author === 'me' || l.author === o.author)) superseded.add(old)
+    if (o && !RECORD_TYPES.includes(o.type) && o.target === l.target && (l.author === 'me' || l.author === o.author)) superseded.add(old)
   }
-  return {cfg, nodes, logs, superseded, skipped, paths: new Set(tree.tree.map(f => f.path.toLowerCase()))}
+  // 案件與辭典的現況：該節點上最新一筆由擁有者寫的裁決。沒有裁決就是待裁決。
+  const cases = new Map(), terms = new Map()
+  for (const n of nodes.values()) {
+    n.rulings = []
+    if (n.caseId) cases.set(n.caseId.toLowerCase(), n.id)
+    if (n.term) terms.set(n.term.toLowerCase(), [...terms.get(n.term.toLowerCase()) || [], n.id])
+  }
+  const ordered = t => [...logs.values()].filter(l => l.type === t).sort((a, b) => order(a) < order(b) ? -1 : 1)
+  for (const l of ordered('ruling')) nodes.get(l.target)?.rulings.push(l)
+  for (const n of nodes.values()) if (n.caseId || n.term) {
+    const table = n.caseId ? CASE_STATUS : TERM_STATUS, last = n.rulings.filter(l => l.author === 'me' && Object.hasOwn(table, l.rulingStatus)).pop()
+    n.recordStatus = last ? last.rulingStatus : 'pending'
+    n.ruling = last || null
+  }
+  const db = {cfg, nodes, logs, superseded, skipped, cases, terms, paths: new Set(tree.tree.map(f => f.path.toLowerCase()))}
+  // 關聯的來源是節點或單一筆紀錄；沒有寫 from（或 from 不存在）就算在它掛的節點上。
+  db.links = ordered('link').map(l => {
+    const from = l.from && (nodes.has(l.from) || isNote(logs.get(l.from))) ? l.from : l.target
+    return {log: l, from, targets: l.to.map(t => resolveTarget(db, t))}
+  })
+  return db
 }
+const isNote = l => !!l && !RECORD_TYPES.includes(l.type)
+// 目標可以寫節點 id、紀錄 id、案件編號、只有一筆定義的辭典代號，或「知識庫:節點ID」。
+function resolveTarget(db, raw) {
+  const t = String(raw).trim(), ext = EXT_RE.exec(t)
+  if (ext) return {kind: 'ext', lib: ext[1].toLowerCase(), extId: ext[2], ref: `${ext[1].toLowerCase()}:${ext[2]}`}
+  if (db.nodes.has(t)) return {kind: 'node', id: t, ref: t}
+  if (isNote(db.logs.get(t))) return {kind: 'log', id: t, ref: t}
+  const c = db.cases.get(t.toLowerCase()), d = db.terms.get(t.toLowerCase()) || []
+  if (c) return {kind: 'node', id: c, ref: c}
+  if (d.length === 1) return {kind: 'node', id: d[0], ref: d[0]}
+  return {kind: 'missing', ref: t, many: d.length > 1}
+}
+function targetLabel(db, t) {
+  if (t.kind === 'ext') return `外部知識庫 ${t.lib}:${t.extId}`
+  if (t.kind === 'log') return `紀錄 ${t.id}「${db.logs.get(t.id).title}」`
+  if (t.kind === 'missing') return `找不到的目標 ${t.ref}`
+  const n = db.nodes.get(t.id)
+  return n.caseId ? `案件 ${n.caseId}「${n.title}」（${n.id}，現況：${CASE_STATUS[n.recordStatus]}）`
+    : n.term ? `代號 ${n.term}「${n.title}」（${n.id}，${TERM_STATUS[n.recordStatus]}）` : `節點 ${n.id}「${n.title}」`
+}
+const sourceLabel = (db, id) => db.nodes.has(id) ? `節點 ${id}` : `紀錄 ${id}（節點 ${db.logs.get(id).target}）`
+function linkLine(db, k) {
+  const targets = k.targets.map(t => targetLabel(db, t)).join('、'), l = k.log, note = l.body ? `｜說明：${l.body.replace(/\s+/g, ' ')}` : ''
+  return l.stale ? `${sourceLabel(db, k.from)} 已標為非最新資料${l.quote ? `（這一段：「${l.quote}」）` : ''}${targets ? ' → 現行內容：' + targets : ''}${note}｜${l.author}｜${l.id}`
+    : `${sourceLabel(db, k.from)} —${l.relation || '相關'}→ ${targets}${note}｜${l.author}｜${l.id}`
+}
+const linksFrom = (db, id) => db.links.filter(k => k.from === id)
+const linksTo = (db, id) => db.links.filter(k => k.targets.some(t => t.id === id))
+const recordLine = n => n.caseId ? `案件編號：${n.caseId}｜現況：${CASE_STATUS[n.recordStatus]}${n.ruling?.body ? '｜最新裁決：' + n.ruling.body.replace(/\s+/g, ' ') : ''}`
+  : n.term ? `辭典代號：${n.term}${n.series ? `（${n.series} 系列）` : ''}｜狀態：${TERM_STATUS[n.recordStatus]}｜適用範圍：${n.scope || '（未填）'}` : ''
 async function create(db, file, markdown, author) {
   if (db.paths.has(file.toLowerCase())) throw new Error(`已經有 ${file}，請換一個 id`)
   await gh(db.cfg, `/contents/${encodePath(file)}`, {method: 'PUT', body: {message: `Add ${file} (author: ${author})`, content: Buffer.from(markdown).toString('base64'), branch: db.cfg.branch}})
@@ -184,7 +251,7 @@ const slugOf = (s, fallback) => (String(s || '').toLowerCase().replace(/[^a-z0-9
 function freshLogId(db, base) {
   for (let i = 1; ; i++) { const id = i === 1 ? base : `${base}-${i}`; if (!db.paths.has(`logs/${id}.md`.toLowerCase())) return id }
 }
-const nodeLine = n => `${n.id} | ${n.kind} | ${n.status} | ${n.title}${n.parents.length ? ' | 上層：' + n.parents.join(', ') : ''}`
+const nodeLine = n => `${n.id} | ${n.kind} | ${n.caseId ? `案件 ${n.caseId} ${CASE_STATUS[n.recordStatus]}` : n.term ? `代號 ${n.term} ${TERM_STATUS[n.recordStatus]}` : n.status} | ${n.title}${n.parents.length ? ' | 上層：' + n.parents.join(', ') : ''}`
 const snippet = (s, q) => { const i = s.toLowerCase().indexOf(q); return i < 0 ? '' : s.slice(Math.max(0, i - 30), i + q.length + 50).replace(/\s+/g, ' ') }
 
 const str = description => ({type: 'string', description}), strList = description => ({type: 'array', items: {type: 'string'}, description})
@@ -200,25 +267,33 @@ const TOOLS = [
     props: {id: str('節點 id')}, required: ['id'],
     async run(db, a) {
       const n = db.nodes.get(existing(db, a.id, 'id')), kids = [...db.nodes.values()].filter(x => x.parents.includes(n.id))
-      const logs = [...db.logs.values()].filter(l => l.target === n.id && l.type !== 'revision').sort((x, y) => x.id < y.id ? 1 : -1)
+      const logs = [...db.logs.values()].filter(l => l.target === n.id && isNote(l)).sort((x, y) => x.id < y.id ? 1 : -1)
+      const from = linksFrom(db, n.id), to = linksTo(db, n.id), same = n.term ? (db.terms.get(n.term.toLowerCase()) || []).filter(x => x !== n.id) : []
+      const mark = l => { const ks = linksFrom(db, l.id); return (ks.some(k => k.log.stale) ? ' | 非最新資料' : '') + (ks.length ? ` | 關聯 ${ks.length} 筆` : '') }
       return [`# ${n.title}（${n.id}）`, `類型：${n.kind}｜狀態：${n.status}｜建立者：${n.author}${n.revised ? `｜目前本文來自改版 ${n.revised}（${n.textAuthor}）` : ''}`,
-        `上層：${n.parents.join(', ') || '（根專案）'}`, n.tags.length ? `標籤：${n.tags.join(', ')}` : '', `摘要：${n.summary || '（無）'}`,
+        `上層：${n.parents.join(', ') || '（根專案）'}`, n.tags.length ? `標籤：${n.tags.join(', ')}` : '', recordLine(n), `摘要：${n.summary || '（無）'}`,
+        same.length ? `同一個代號還有其他定義（由擁有者裁決哪個算數）：${same.join(', ')}` : '',
+        ...n.rulings.length ? ['', '## 裁決歷史（新到舊）', ...[...n.rulings].reverse().map(l => `${l.id} | ${(n.caseId ? CASE_STATUS : TERM_STATUS)[l.rulingStatus] || l.rulingStatus} | ${l.author === 'me' ? '擁有者裁決' : l.author + ' 的建議，不影響狀態'} | ${l.body.replace(/\s+/g, ' ')}`)] : [],
+        ...from.length ? ['', '## 這個節點的關聯', ...from.map(k => linkLine(db, k))] : [],
+        ...to.length ? ['', `## 指向這裡的關聯（${to.length}）`, ...to.map(k => linkLine(db, k))] : [],
         n.proposals ? `另有 ${n.proposals} 筆別人提出的改版，等擁有者決定。` : '', '', '## 本文', n.body || '（空白）', '',
         `## 下一層（${kids.length}）`, ...kids.map(nodeLine), '', `## 紀錄（${logs.length}）`,
-        ...logs.map(l => `${l.id} | ${l.type} | ${l.author} | ${l.title}${db.superseded.has(l.id) ? ' | 已被新版取代' : ''}`)].filter(x => x !== '').join('\n')
+        ...logs.map(l => `${l.id} | ${l.type} | ${l.author} | ${l.title}${db.superseded.has(l.id) ? ' | 已被新版取代' : ''}${mark(l)}`)].filter(x => x !== '').join('\n')
     }},
   {name: 'get_log', read: true, description: '讀一筆紀錄的完整內容。', props: {id: str('紀錄 id')}, required: ['id'],
     async run(db, a) {
       const l = db.logs.get(idArg(a.id, 'id'))
       if (!l) throw new Error('找不到這筆紀錄')
+      const from = isNote(l) ? linksFrom(db, l.id) : [], to = isNote(l) ? linksTo(db, l.id) : []
       return [`# ${l.title}（${l.id}）`, `節點：${l.target}｜類型：${l.type}｜作者：${l.author}${db.superseded.has(l.id) ? '｜已被新版取代' : ''}`,
-        l.respondsTo.length ? `回應：${l.respondsTo.join(', ')}` : '', l.supersedes.length ? `取代：${l.supersedes.join(', ')}` : '', '', l.body].filter((x, i) => x !== '' || i === 4).join('\n')
+        l.respondsTo.length ? `回應：${l.respondsTo.join(', ')}` : '', l.supersedes.length ? `取代：${l.supersedes.join(', ')}` : '', '', l.body].filter((x, i) => x !== '' || i === 4)
+        .concat(from.length ? ['', '## 這筆紀錄的關聯', ...from.map(k => linkLine(db, k))] : [], to.length ? ['', '## 指向這筆紀錄的關聯', ...to.map(k => linkLine(db, k))] : []).join('\n')
     }},
   {name: 'search', read: true, description: '在節點與紀錄的標題、摘要、內文裡找關鍵字，回傳符合的片段。', props: {query: str('關鍵字')}, required: ['query'],
     async run(db, a) {
       const q = need(a.query, 'query', 100).toLowerCase(), hits = []
-      for (const n of db.nodes.values()) { const s = snippet(`${n.title}\n${n.summary}\n${n.body}`, q); if (s) hits.push(`節點 ${n.id}｜${n.title}｜…${s}…`) }
-      for (const l of db.logs.values()) { const s = snippet(`${l.title}\n${l.body}`, q); if (s && l.type !== 'revision') hits.push(`紀錄 ${l.id}｜節點 ${l.target}｜${l.title}｜…${s}…`) }
+      for (const n of db.nodes.values()) { const s = snippet(`${n.title}\n${n.caseId}\n${n.term}\n${n.summary}\n${n.scope}\n${n.body}`, q); if (s) hits.push(`節點 ${n.id}｜${n.title}｜…${s}…`) }
+      for (const l of db.logs.values()) { const s = snippet(`${l.title}\n${l.body}`, q); if (s && isNote(l)) hits.push(`紀錄 ${l.id}｜節點 ${l.target}｜${l.title}｜…${s}…`) }
       return hits.length ? hits.slice(0, 40).join('\n') + (hits.length > 40 ? `\n（共 ${hits.length} 筆，只列前 40 筆）` : '') : '沒有符合的內容'
     }},
   {name: 'add_log', description: '在某個節點底下新增一筆紀錄（筆記、參數、研究、素材、進度）。只新增，不會改到既有檔案。',
@@ -231,7 +306,7 @@ const TOOLS = [
       if (!LOG_TYPES.includes(a.type)) throw new Error(`type 只能是 ${LOG_TYPES.join('、')}`)
       const refs = (v, name) => (Array.isArray(v) ? v : []).map(x => { const l = db.logs.get(idArg(x, name)); if (!l) throw new Error(`${name} 找不到紀錄 ${x}`); return l })
       const respondsTo = refs(a.responds_to, 'responds_to').map(l => l.id), supersedes = refs(a.supersedes, 'supersedes').map(l => {
-        if (l.author !== author || l.target !== target || l.type === 'revision') throw new Error(`supersedes 只能填自己在同一個節點寫的紀錄。要回應 ${l.id} 請改用 responds_to`)
+        if (l.author !== author || l.target !== target || !isNote(l)) throw new Error(`supersedes 只能填自己在同一個節點寫的紀錄。要回應 ${l.id} 請改用 responds_to`)
         return l.id
       })
       const title = need(a.title, 'title'), id = freshLogId(db, `${stamp()}-${target}-${author}-${slugOf(a.slug || title, 'note')}`)
@@ -240,35 +315,103 @@ const TOOLS = [
     }},
   {name: 'add_node', description: '新增一個節點（子議題或方案；沒有上層時是根專案）。先用 list_nodes 或 search 確認沒有重複的節點。狀態一律是探索中，等級、採用、釘選由擁有者自己設定。',
     props: {id: str('英文代稱，會變成檔名，例如 lighting-bake-plan'), title: str('節點標題'), kind: {type: 'string', enum: ['topic', 'approach'], description: 'topic 子議題、approach 具體方案。沒有上層時一律是根專案'},
-      parents: strList('上層節點的 id；空的代表根專案'), summary: str('一兩句話的摘要'), body: str('核心思路、優缺點、關鍵步驟、待解問題'), author: AUTHOR, tags: strList('標籤')},
+      parents: strList('上層節點的 id；空的代表根專案'), summary: str('一兩句話的摘要。辭典代號填現行定義，案件填爭議點'), body: str('核心思路、優缺點、關鍵步驟、待解問題'), author: AUTHOR, tags: strList('標籤'),
+      case_id: str('立案時才填：案件編號，例如 CASE-012（先用 list_cases 看已有的編號）。新案件一律從待裁決開始'),
+      term: str('建立辭典代號時才填：代號本身，例如 L3。同一代號查到不同定義時各建一筆，不要自己決定哪個正確'), series: str('辭典代號所屬系列，例如 L'), scope: str('辭典代號的適用範圍')},
     required: ['id', 'title', 'summary', 'body', 'author'],
     async run(db, a) {
       const author = authorArg(a.author), id = idArg(a.id, 'id'), parents = [...new Set((Array.isArray(a.parents) ? a.parents : []).map(p => existing(db, p, 'parents')))]
       if ([...db.nodes.keys()].some(k => k.toLowerCase() === id.toLowerCase())) throw new Error(`已經有節點 ${id}。要補充請用 add_log，要更新本文請用 revise_node`)
       const kind = !parents.length ? 'project' : a.kind === 'approach' ? 'approach' : 'topic'
-      await create(db, `nodes/${id}.md`, nodeMarkdown({id, kind, parents, title: need(a.title, 'title'), author, summary: need(a.summary, 'summary', 500), tags: tagsArg(a.tags), body: bodyOf(a.body)}), author)
-      return `已新增節點 ${id}（${kind}）${parents.length ? '，掛在 ' + parents.join(', ') : '，是根專案'}。`
+      const caseId = a.case_id ? need(a.case_id, 'case_id', 40) : '', term = a.term ? need(a.term, 'term', 40) : ''
+      if (caseId && term) throw new Error('一個節點不能同時是案件和辭典代號')
+      if (caseId && !CASE_ID_RE.test(caseId)) throw new Error('case_id 只能用英數字和 - _ .')
+      if (caseId && db.cases.has(caseId.toLowerCase())) throw new Error(`案件編號 ${caseId} 已經用在節點 ${db.cases.get(caseId.toLowerCase())}`)
+      await create(db, `nodes/${id}.md`, nodeMarkdown({id, kind, parents, title: need(a.title, 'title'), author, summary: need(a.summary, 'summary', 500), tags: tagsArg(a.tags), body: bodyOf(a.body),
+        caseId, term, series: term && a.series ? need(a.series, 'series', 40) : '', scope: term && a.scope ? need(a.scope, 'scope', 300) : ''}), author)
+      const same = term ? db.terms.get(term.toLowerCase()) || [] : []
+      return `已新增節點 ${id}（${caseId ? `案件 ${caseId}，待裁決` : term ? `辭典代號 ${term}，待裁決` : kind}）${parents.length ? '，掛在 ' + parents.join(', ') : '，是根專案'}。`
+        + (same.length ? `注意：代號 ${term} 已經有其他定義（${same.join(', ')}），哪個算數由擁有者裁決。` : '')
     }},
   {name: 'revise_node', description: '更新節點的摘要與本文（也可改標題）。節點檔案不會被修改，而是新增一筆改版紀錄。本文是你自己寫的會直接生效；是別人寫的會列為提議，由擁有者決定。',
-    props: {id: str('節點 id'), change_note: str('這次改了什麼'), body: str('整份新的本文，不是只寫改動的地方'), summary: str('新的摘要；不填沿用原本的'), node_title: str('新的節點標題；不改就不要填'), author: AUTHOR},
+    props: {id: str('節點 id'), change_note: str('這次改了什麼'), body: str('整份新的本文，不是只寫改動的地方'), summary: str('新的摘要；不填沿用原本的'), node_title: str('新的節點標題；不改就不要填'), scope: str('只用在辭典代號：新的適用範圍；不改就不要填'), author: AUTHOR},
     required: ['id', 'change_note', 'body', 'author'],
     async run(db, a) {
       const author = authorArg(a.author), target = existing(db, a.id, 'id'), n = db.nodes.get(target)
       const id = freshLogId(db, `${stamp()}-${target}-${author}-revision`)
       await create(db, `logs/${id}.md`, logMarkdown({id, target, type: 'revision', title: need(a.change_note, 'change_note'), nodeTitle: a.node_title ? need(a.node_title, 'node_title') : '',
-        summary: a.summary ? need(a.summary, 'summary', 500) : '', author, respondsTo: [], supersedes: [], tags: [], body: bodyOf(a.body)}), author)
+        summary: a.summary ? need(a.summary, 'summary', 500) : '', scope: n.term && a.scope ? need(a.scope, 'scope', 300) : '', author, respondsTo: [], supersedes: [], tags: [], body: bodyOf(a.body)}), author)
       return author === (n.textAuthor || n.author) ? `已更新節點 ${target} 的本文（改版 ${id}）。` : `已提出改版 ${id}。節點 ${target} 目前的本文是 ${n.textAuthor || n.author} 寫的，要由擁有者在網站上按「採用這版」才會生效。`
+    }},
+  {name: 'add_link', description: '建立一筆關聯，或把資料標為「非最新」。來源可以是節點，也可以是單獨一筆紀錄；目標可以是案件、其他節點或紀錄、辭典代號，或別的知識庫的節點（跨庫）。只新增一筆關聯紀錄，來源和目標的檔案都不會被修改，也不會複製對方的內容。',
+    props: {from: str('來源：節點 id，或單獨一筆紀錄的 id'), to: strList('目標清單。可填節點 id、紀錄 id、案件編號（例如 CASE-012）、辭典代號，或「知識庫:節點ID」（例如 scenepress:abc123、generalpress:x、press-core:y）'),
+      relation: str('關聯類型，例如 相關、所屬案件、依據、定義、取代、來源'), note: str('選填的說明'),
+      stale: {type: 'boolean', description: '設為 true 表示來源已不是最新資料；to 填取代它的新定義或新決策。這和案件的「廢案」不同'}, quote: str('只有其中一段過時時，貼上那一段原文（要和原文完全相同）'), author: AUTHOR},
+    required: ['from', 'author'],
+    async run(db, a) {
+      const author = authorArg(a.author), from = idArg(a.from, 'from'), src = db.nodes.get(from) || db.logs.get(from)
+      if (!src || (!db.nodes.has(from) && !isNote(src))) throw new Error(`找不到來源 ${from}（要填節點 id 或一般紀錄的 id）`)
+      const owner = db.nodes.has(from) ? from : src.target, stale = a.stale === true
+      const targets = (Array.isArray(a.to) ? a.to : []).slice(0, 20).map(x => {
+        const t = resolveTarget(db, x)
+        if (t.kind === 'missing') throw new Error(t.many ? `代號 ${x} 有不只一個定義，請改填辭典節點的 id（用 list_terms 查）` : `找不到目標 ${x}。跨庫目標請寫成「知識庫:節點ID」`)
+        if (t.ref === from) throw new Error('來源和目標不能是同一個')
+        return t.ref
+      })
+      if (!targets.length && !stale) throw new Error('缺少 to（至少一個目標）')
+      const quoteText = stale && a.quote ? String(a.quote).trim().slice(0, 500) : ''
+      if (quoteText && !String(src.body || '').includes(quoteText)) throw new Error('quote 必須和來源內文裡的那一段完全相同')
+      const relation = a.relation ? need(a.relation, 'relation', 30) : stale ? '取代' : '相關'
+      const id = freshLogId(db, `${stamp()}-${owner}-${author}-link`)
+      await create(db, `logs/${id}.md`, logMarkdown({id, target: owner, type: 'link', title: stale ? '標為非最新資料' : `關聯：${relation}`, author, respondsTo: [], supersedes: [], tags: [],
+        from, to: [...new Set(targets)], relation, stale, quote: quoteText, body: a.note ? String(a.note).trim().slice(0, 2000) : ''}), author)
+      return `已建立關聯 ${id}：${db.nodes.has(from) ? '節點' : '紀錄'} ${from} → ${[...new Set(targets)].join('、') || '（未指定新定義）'}${stale ? '（已標為非最新資料）' : ''}。`
+    }},
+  {name: 'list_links', read: true, description: '查詢關聯。可查某個節點、某筆紀錄或某個案件的關聯（從它出發的，以及指向它的），或查指向某個外部知識庫的所有跨庫關聯。會帶出目標案件目前的狀態。',
+    props: {id: str('節點 id、紀錄 id、案件編號或辭典代號；不填列出全部'), library: str('只列指向這個外部知識庫的關聯，例如 scenepress；可加上「:節點ID」只查某一個外部節點'), stale_only: {type: 'boolean', description: '只列非最新標記'}},
+    async run(db, a) {
+      let list = db.links
+      if (a.id) {
+        const t = resolveTarget(db, a.id)
+        if (t.kind !== 'node' && t.kind !== 'log') throw new Error(`找不到 ${a.id}`)
+        const mine = new Set([t.id, ...t.kind === 'node' ? [...db.logs.values()].filter(l => l.target === t.id && isNote(l)).map(l => l.id) : []])
+        list = list.filter(k => mine.has(k.from) || k.targets.some(x => x.id === t.id))
+      }
+      if (a.library) {
+        const [lib, extId] = String(a.library).trim().toLowerCase().split(':')
+        list = list.filter(k => k.targets.some(x => x.kind === 'ext' && x.lib === lib && (!extId || x.extId.toLowerCase() === extId)))
+      }
+      if (a.stale_only === true) list = list.filter(k => k.log.stale)
+      return list.length ? list.slice(0, 200).map(k => linkLine(db, k)).join('\n') + (list.length > 200 ? `\n（共 ${list.length} 筆，只列前 200 筆）` : '') : '沒有符合的關聯'
+    }},
+  {name: 'list_cases', read: true, description: '列出案件：編號、目前狀態、標題、節點 id、有幾處指向它。案件的狀態只看案件節點上擁有者最新的一筆裁決。',
+    props: {status: {type: 'string', enum: Object.keys(CASE_STATUS), description: 'pending 待裁決、active 有效、closed 結案、on_hold 暫緩、void 廢案；不填列出全部'}},
+    async run(db, a) {
+      const list = [...db.nodes.values()].filter(n => n.caseId && (!a.status || n.recordStatus === a.status)).sort((x, y) => x.caseId.localeCompare(y.caseId, undefined, {numeric: true}))
+      return list.length ? list.map(n => `${n.caseId} | ${CASE_STATUS[n.recordStatus]} | ${n.title} | 節點 ${n.id} | ${linksTo(db, n.id).length} 處指向${n.summary ? ' | ' + n.summary : ''}`).join('\n') : '沒有符合的案件'
+    }},
+  {name: 'list_terms', read: true, description: '查王國等級辭典：代號、所屬系列、現行定義、適用範圍、狀態、來源關聯數。同一代號有不只一個未停用的定義時會標示出來，由擁有者裁決。',
+    props: {query: str('關鍵字（代號、系列、定義、適用範圍）；不填列出全部'), series: str('只列這個系列，例如 L')},
+    async run(db, a) {
+      const q = String(a.query || '').trim().toLowerCase(), series = String(a.series || '').trim().toLowerCase()
+      const live = code => (db.terms.get(code.toLowerCase()) || []).filter(id => db.nodes.get(id).recordStatus !== 'retired').length
+      const list = [...db.nodes.values()].filter(n => n.term && (!series || n.series.toLowerCase() === series) && (!q || `${n.term}\n${n.series}\n${n.title}\n${n.summary}\n${n.scope}\n${n.body}`.toLowerCase().includes(q)))
+        .sort((x, y) => (x.series + '|' + x.term).localeCompare(y.series + '|' + y.term, undefined, {numeric: true}))
+      return list.length ? list.map(n => `${n.term} | ${n.series || '（無系列）'} | ${TERM_STATUS[n.recordStatus]} | 定義：${n.summary || '（未填）'} | 適用範圍：${n.scope || '（未填）'} | 節點 ${n.id} | 來源關聯 ${linksFrom(db, n.id).length} 筆${n.recordStatus !== 'retired' && live(n.term) > 1 ? ` | 同代號有 ${live(n.term)} 個定義，待裁決` : ''}`).join('\n') : '沒有符合的代號'
     }}
 ]
 const INSTRUCTIONS = `這是使用者的私人筆記（COMMIT-VERSE）。樹狀結構：根專案 > 子議題 > 方案，每個節點底下可掛紀錄。
 寫入前先用 list_nodes 或 search 找到要掛的節點，不要建立重複的節點。只能新增：補充內容用 add_log，更新節點本文用 revise_node。
-author 一律填你自己的名字。狀態、等級、採用、釘選由擁有者自己設定；有建議就在回覆裡說明，不要寫進筆記。`
+author 一律填你自己的名字。狀態、等級、採用、釘選由擁有者自己設定；有建議就在回覆裡說明，不要寫進筆記。
+案件（有 case_id 的節點）的現況只看擁有者在案件節點上的最新裁決，用 list_cases 或 get_node 查，不要在別處另外記狀態，也不要自己裁決。
+要讓節點或「單獨一筆紀錄」指向案件、其他筆記、新定義或別的知識庫，用 add_link；資料過時用 add_link 加 stale，原文不要改。「非最新資料」和「廢案」是兩回事。
+同一個代號查到不同定義時，各建一筆辭典節點並用 add_link 附上來源，不要自己決定哪個正確。`
 
 // ---- MCP（stdio，一行一則 JSON-RPC） ----
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 async function handle(m) {
   if (m.method === 'initialize') return {protocolVersion: VERSIONS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONS[1],
-    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.0.0'}, instructions: INSTRUCTIONS}
+    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.1.0'}, instructions: INSTRUCTIONS}
   if (m.method === 'ping') return {}
   if (m.method === 'tools/list') return {tools: TOOLS.map(t => ({name: t.name, description: t.description, annotations: {readOnlyHint: !!t.read},
     inputSchema: {type: 'object', properties: t.props, required: t.required || []}}))}
@@ -313,5 +456,13 @@ async function setup() {
   await check()
 }
 const mode = process.argv[2]
-if (mode === '--setup' || mode === '--check') (mode === '--setup' ? setup() : check()).catch(e => { console.error('失敗：' + e.message); process.exit(1) })
+if (mode === 'tools') console.log(TOOLS.map(t => `${t.name}${t.read ? '' : '（會寫入）'}\n  ${t.description}\n  參數：${Object.keys(t.props).map(k => k + ((t.required || []).includes(k) ? '*' : '')).join(', ')}`).join('\n'))
+else if (mode === 'call') (async () => {
+  const tool = TOOLS.find(t => t.name === process.argv[3])
+  if (!tool) throw new Error(`沒有這個工具。用 node mcp/server.mjs tools 看有哪些`)
+  let args = {}
+  try { args = JSON.parse(process.argv[4] || '{}') } catch { throw new Error('參數要是一段 JSON，例如 \'{"id":"CASE-001"}\'') }
+  console.log(await tool.run(await load(), args))
+})().catch(e => { console.error('失敗：' + e.message); process.exit(1) })
+else if (mode === '--setup' || mode === '--check') (mode === '--setup' ? setup() : check()).catch(e => { console.error('失敗：' + e.message); process.exit(1) })
 else serve()
