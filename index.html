@@ -474,6 +474,7 @@
       deleted: "dag_deleted_v1", // demo / local mode only: items hidden in this browser
       recentPanel: "dag_recent_panel_v1", // folded or not, which filter, and the newest write already seen
       libraries: "dag_libraries_v1", // other knowledge bases: display name and the address used to jump to one of their nodes
+      fieldDesk: "dag_fielddesk_v1", // address of the user's own FieldDesk, so a work order can be handed to it in a link
       skill: "dag_skill_v1" // demo: the SKILL.md text kept in this browser; connected: our own last write, until the repo listing catches up
     };
 
@@ -2061,10 +2062,12 @@
       return lines.join("\n");
     }
 
-    // A node as a FieldDesk batch work order, ready to paste into FieldDesk's 批次工單. Two kinds:
-    // "build" asks an agent to carry out what the node describes; "repair" asks it to check the node text against its notes and fix the notes.
+    // A node as a FieldDesk batch work order, ready to paste into FieldDesk's 批次工單 or to hand over in a link. Three kinds:
+    // "build" asks an agent to carry out what the node describes; "plan" asks it to read the node and split the work into FieldDesk job slips (任務單)
+    // for the owner to accept one by one; "repair" asks it to check the node text against its notes and fix the notes.
+    // bodyLimit keeps a long node text out of a link: the agent reads the rest through the MCP server.
     // FieldDesk reads "標籤：" at the start of a line as a new field and a line of dashes as the next order, so such lines are defused.
-    function buildNodeTaskText(nodeId, mode, trailArg) {
+    function buildNodeTaskText(nodeId, mode, trailArg, bodyLimit) {
       const g = buildGraphIndex();
       const n = g.nodeMap[nodeId];
       if (!n) return "";
@@ -2076,6 +2079,10 @@
       const safe = (s) => String(s || "").trim().split("\n")
         .map((l) => (/^[\s>*#-]*(名稱|執行者|模型|優先級|專案|Repo|前情提要|目標|限制|驗收|道具)[\s*]*[：:]/.test(l) || /^\s*-{3,}\s*$/.test(l) ? "· " + l : l))
         .join("\n");
+      const bodyText = () => {
+        const t = safe(n.body);
+        return bodyLimit && t.length > bodyLimit ? t.slice(0, bodyLimit) + "\n（本文較長，以上只是開頭。完整內容請用 COMMIT-VERSE MCP 的 get_node 讀取。）" : t;
+      };
       const logs = (g.logsByNode[nodeId] || []).filter((lg) => !g.supersededMap[lg.id]);
       const title = oneLine(n.title);
       const source = `來自 COMMIT-VERSE 節點「${trail.map((id) => oneLine(titleOf(id))).join(" > ")}」（${nodeId}）。`;
@@ -2088,7 +2095,7 @@
         "這個節點的本文可能有錯誤、已經過時，或和底下的紀錄互相矛盾，需要核對後更新筆記。",
         ...logList,
         "節點目前的本文：",
-        safe(n.body) || "（空白）",
+        bodyText() || "（空白）",
         `目標：核對節點「${title}」（${nodeId}）的摘要、本文與底下的紀錄，找出錯誤、過時或互相矛盾的地方，並更新筆記。`,
         "1. 用 COMMIT-VERSE 的 MCP 工具讀資料：get_node 讀本文與紀錄清單，get_log 逐筆讀相關紀錄。沒有 MCP 時，依筆記 repo README 的規則讀檔。",
         "2. 列出每一處問題：本文怎麼寫、哪一筆紀錄怎麼寫、你判斷哪一個正確，以及依據。",
@@ -2101,6 +2108,26 @@
         "每一處問題都列出本文與紀錄的出處",
         "已提交改版，或說明為什麼不需要改",
         "無法判斷的項目已列為待決策"
+      ] : mode === "plan" ? [
+        `名稱：${`拆成任務單：${title}`.slice(0, 60)}`,
+        ...project,
+        `前情提要：${source}`,
+        safe(n.summary),
+        ...logList,
+        `目標：讀節點「${title}」（${nodeId}）與底下的紀錄，把接下來要做的工作拆成任務單，由我決定要不要派遣。這張任務只做規劃，不要動手開發。`,
+        "1. 用 COMMIT-VERSE 的 MCP 工具讀資料：get_node 讀本文、下一層節點與紀錄清單，需要時用 get_log 讀相關紀錄。沒有 MCP 時，以下面附的節點內容為準，並在回報的「問題」註明沒有讀到紀錄。",
+        "2. 每張任務單只放一件可以獨立驗收的工作，依建議的先後順序排列，最多 3 張。超過的部分列在回報的「成果」，不要硬塞。",
+        `3. 任務單的「說明」要寫明節點編號（${nodeId}）、相關紀錄的編號與資料位置，因為接手的代理看不到這次對話。`,
+        "4. 任務單的執行者填你建議由誰做，不確定就留空。",
+        "5. 在【回報】之後附上任務單，格式依下方「任務單」一節的說明。狀態填「待驗收」。",
+        "節點內容：",
+        bodyText() || safe(n.summary) || title,
+        "限制：只規劃，不動手開發，不修改檔案，也不寫入筆記。",
+        "節點內容不足以拆出明確的工作時，不要硬湊，在回報的「需要決策」列出要我補充的事。",
+        "驗收：",
+        "每張任務單都有明確的目標與驗收條件",
+        "任務單的說明寫了節點編號與資料位置",
+        "任務單之間沒有重複或互相衝突"
       ] : [
         `名稱：${title.slice(0, 60)}`,
         ...project,
@@ -2110,7 +2137,7 @@
         `目標：依照這個節點的內容進行開發。動手前先確認內容和現況相符；發現筆記有錯或做不到的地方，先回報，不要自行改變做法。`,
         `完成後，在節點（${nodeId}）底下新增一筆進度紀錄（COMMIT-VERSE MCP 的 add_log，type 填 log），寫明做了什麼、和筆記不同的地方。`,
         "節點內容：",
-        safe(n.body) || safe(n.summary) || title,
+        bodyText() || safe(n.summary) || title,
         "驗收：",
         "成果與節點描述相符",
         "和節點描述不同的地方已在回報說明",
@@ -5269,6 +5296,79 @@
       await commitNewNode({ id, kind: "project", parents: [], title, status: "active", author: "me", summary, tags: [], body: "" });
     }
 
+    // ---------------------------------------------------------------- FieldDesk work order
+    // Pick a kind, then copy the order or hand it to the owner's FieldDesk. The order rides in the part of the address after "#",
+    // which the browser does not send anywhere; FieldDesk shows it for review, lets the owner pick an agent and a model that are online,
+    // and dispatches nothing until the owner says so. This page itself still talks to GitHub only.
+    const ORDER_KINDS = [
+      ["build", "開發工單", "請代理照節點的內容去做，做完在節點底下記一筆進度。"],
+      ["plan", "拆成任務單", "請代理讀節點與紀錄，拆成最多 3 張任務單，回到 FieldDesk 由你決定要不要派遣。這張只規劃，不動手。"],
+      ["repair", "修復矛盾", "請代理核對本文與底下的紀錄，能判斷的提交改版，判斷不了的列出來等你決定。"]
+    ];
+    const ORDER_BODY_LIMIT = 2000;
+    function fieldDeskUrl(raw) {
+      let s = String(raw || "").trim();
+      if (!s || (/^[a-z][a-z0-9+.-]*:\/\//i.test(s) && !/^https?:\/\//i.test(s))) return "";
+      if (!/^https?:\/\//i.test(s)) s = (/^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(s) ? "http://" : "https://") + s;
+      try {
+        const u = new URL(s);
+        return /^https?:$/.test(u.protocol) ? u.origin + u.pathname.replace(/[^/]*$/, "") : "";
+      } catch {
+        return "";
+      }
+    }
+    function openOrderModal(nodeId, mode) {
+      const trail = state.navTrail.slice();
+      openRecordModal("轉成 FieldDesk 工單", `
+        <form class="space-y-3">
+          <div class="space-y-2">
+            ${ORDER_KINDS.map(([k, name, hint]) => `
+              <label class="block cursor-pointer">
+                <input type="radio" name="order-kind" value="${k}" ${k === mode ? "checked" : ""} class="peer sr-only" />
+                <span class="block px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 text-slate-400 peer-checked:text-white peer-checked:border-amber-400 peer-checked:bg-amber-500/20">
+                  <span class="block text-xs font-semibold">${name}</span>
+                  <span class="block text-[11px] leading-relaxed">${hint}</span>
+                </span>
+              </label>`).join("")}
+          </div>
+          <div>
+            <label class="${LABEL_CLS}" for="order-desk">FieldDesk 網址（填了才能直接傳送，只存在這個瀏覽器）</label>
+            <input id="order-desk" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://主機名稱.xxxx.ts.net" value="${escapeHtml(loadJsonStorage(STORAGE_KEYS.fieldDesk, ""))}" class="${FIELD_CLS}" />
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">傳送後會開啟 FieldDesk，在那裡選在線的代理與模型，確認內容再派遣。代理要裝好 COMMIT-VERSE 的 MCP 才能直接讀寫筆記。</p>
+          <button id="record-submit" type="submit" class="${SUBMIT_CLS}">傳到 FieldDesk</button>
+          <button id="order-copy" type="button" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium py-2.5 rounded-xl transition">複製工單</button>
+        </form>`, (form) => {
+        const desk = fieldDeskUrl(fieldVal("order-desk"));
+        if (!desk) {
+          showToast("請先填 FieldDesk 的網址");
+          document.getElementById("order-desk").focus();
+          return;
+        }
+        saveJsonStorage(STORAGE_KEYS.fieldDesk, desk);
+        const text = buildNodeTaskText(nodeId, kindOf(form), trail, ORDER_BODY_LIMIT);
+        if (!text) return;
+        let bin = "";
+        new TextEncoder().encode(text).forEach((b) => { bin += String.fromCharCode(b); });
+        const a = document.createElement("a");
+        a.href = desk + "#order=" + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        closeRecordModal();
+        showToast("已開啟 FieldDesk，在那裡選代理與模型後派遣");
+      });
+      const kindOf = (form) => (form.querySelector('input[name="order-kind"]:checked') || {}).value || mode;
+      document.getElementById("order-copy").addEventListener("click", (e) => {
+        const text = buildNodeTaskText(nodeId, kindOf(e.target.closest("form")), trail);
+        if (!text) return;
+        copyText(text, "已複製工單，貼到 FieldDesk 的「任務 → 批次」");
+        closeRecordModal();
+      });
+    }
+
     // ---------------------------------------------------------------- ruling
     function openRulingModal(nodeId) {
       const g = buildGraphIndex();
@@ -6856,12 +6956,12 @@
                 <i data-lucide="eye" class="w-4 h-4"></i>
                 <span>預覽</span>
               </button>
-              <button id="btn-copy-node-task" type="button" title="把這個節點整理成 FieldDesk 的開發工單，貼到 FieldDesk 的批次工單就會變成待派遣任務"
+              <button id="btn-copy-node-task" type="button" title="把這個節點轉成 FieldDesk 的工單：可以複製，或直接傳到 FieldDesk"
                 class="min-w-0 whitespace-nowrap [&>svg]:shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-medium px-1 sm:px-3.5 py-2 sm:py-2.5 rounded-xl transition">
                 <i data-lucide="folder-kanban" class="w-4 h-4"></i>
                 <span>開發工單</span>
               </button>
-              <button id="btn-copy-node-repair" type="button" title="複製一張 FieldDesk 工單，請 AI 核對這個節點的本文與紀錄，修正錯誤與矛盾"
+              <button id="btn-copy-node-repair" type="button" title="轉成 FieldDesk 的工單，請 AI 核對這個節點的本文與紀錄，修正錯誤與矛盾"
                 class="min-w-0 whitespace-nowrap [&>svg]:shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] sm:text-xs font-medium px-1 sm:px-3.5 py-2 sm:py-2.5 rounded-xl transition">
                 <i data-lucide="triangle-alert" class="w-4 h-4"></i>
                 <span>修復矛盾</span>
@@ -7208,9 +7308,9 @@
             copyText(buildRecursiveNodeContext(nid), "已複製遞迴 AI Context（含所有子孫）！");
           });
         }
-        [["btn-copy-node-task", "build", "已複製開發工單，貼到 FieldDesk 的批次工單"], ["btn-copy-node-repair", "repair", "已複製修復工單，貼到 FieldDesk 的批次工單"]].forEach(([id, mode, msg]) => {
+        [["btn-copy-node-task", "build"], ["btn-copy-node-repair", "repair"]].forEach(([id, mode]) => {
           const el = document.getElementById(id);
-          if (el) el.addEventListener("click", () => copyText(buildNodeTaskText(nid, mode), msg));
+          if (el) el.addEventListener("click", () => openOrderModal(nid, mode));
         });
         const prevBtn = document.getElementById("btn-preview-node-ctx");
         if (prevBtn) {
