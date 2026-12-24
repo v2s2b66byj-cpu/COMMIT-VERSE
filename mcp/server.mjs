@@ -136,6 +136,15 @@ async function blob(cfg, sha) {
   fs.mkdirSync(CACHE, {recursive: true}); fs.writeFileSync(file, raw)
   return raw
 }
+// 筆記 repo 根目錄的 SKILL.md 裡「例行讀取排除清單」那一段：擁有者在網站上開關，這裡只讀不寫。
+function parseSkipList(text) {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n'), start = lines.findIndex(l => /^##\s*例行讀取排除清單\s*$/.test(l)), ids = []
+  for (let i = start + 1; start >= 0 && i < lines.length && !/^#{1,6}\s/.test(lines[i]); i++) {
+    const m = /^\s*[-*]\s+`?([A-Za-z0-9][A-Za-z0-9._-]*)`?\s*$/.exec(lines[i])
+    if (m && !ids.includes(m[1])) ids.push(m[1])
+  }
+  return ids
+}
 async function load() {
   const cfg = readConfig()
   let tree
@@ -181,7 +190,15 @@ async function load() {
     n.recordStatus = last ? last.rulingStatus : 'pending'
     n.ruling = last || null
   }
-  const db = {cfg, nodes, logs, superseded, skipped, cases, terms, paths: new Set(tree.tree.map(f => f.path.toLowerCase()))}
+  // 例行讀取時略過的節點：它掛的每一個根專案都在排除清單上（另外掛在別的根專案底下的不算）。
+  const skillFile = tree.tree.find(f => f.type === 'blob' && f.path === 'SKILL.md')
+  const quietRoots = skillFile ? parseSkipList(await blob(cfg, skillFile.sha)) : [], quiet = new Set()
+  if (quietRoots.length) for (const n of nodes.values()) {
+    const roots = new Set(), seen = new Set(), stack = [n.id]
+    while (stack.length) { const x = nodes.get(stack.pop()); if (!x || seen.has(x.id)) continue; seen.add(x.id); if (x.parents.length) stack.push(...x.parents); else roots.add(x.id) }
+    if (roots.size && [...roots].every(r => quietRoots.includes(r))) quiet.add(n.id)
+  }
+  const db = {cfg, nodes, logs, superseded, skipped, cases, terms, quietRoots, quiet, paths: new Set(tree.tree.map(f => f.path.toLowerCase()))}
   // 關聯的來源是節點或單一筆紀錄；沒有寫 from（或 from 不存在）就算在它掛的節點上。
   db.links = ordered('link').map(l => {
     const from = l.from && (nodes.has(l.from) || isNote(logs.get(l.from))) ? l.from : l.target
@@ -251,6 +268,8 @@ const slugOf = (s, fallback) => (String(s || '').toLowerCase().replace(/[^a-z0-9
 function freshLogId(db, base) {
   for (let i = 1; ; i++) { const id = i === 1 ? base : `${base}-${i}`; if (!db.paths.has(`logs/${id}.md`.toLowerCase())) return id }
 }
+const INCLUDE_SKIPPED = {type: 'boolean', description: '設為 true 才會包含「例行讀取排除清單」上的根專案和它們底下的節點。只有使用者明確要求讀那些內容時才用'}
+const quietNote = (db, n, what) => n ? `\n（例行讀取排除清單：${db.quietRoots.join('、')}。已略過 ${n} ${what}。使用者明確要求時，加上 include_skipped: true，或直接用 get_node 指定節點。）` : ''
 const nodeLine = n => `${n.id} | ${n.kind} | ${n.caseId ? `案件 ${n.caseId} ${CASE_STATUS[n.recordStatus]}` : n.term ? `代號 ${n.term} ${TERM_STATUS[n.recordStatus]}` : n.status} | ${n.title}${n.parents.length ? ' | 上層：' + n.parents.join(', ') : ''}`
 const snippet = (s, q) => { const i = s.toLowerCase().indexOf(q); return i < 0 ? '' : s.slice(Math.max(0, i - 30), i + q.length + 50).replace(/\s+/g, ' ') }
 
@@ -258,10 +277,13 @@ const str = description => ({type: 'string', description}), strList = descriptio
 const AUTHOR = str('你自己的名字，例如 claude、codex、gemini、chatgpt。不可填 me')
 const TOOLS = [
   {name: 'list_nodes', read: true, description: '列出節點（id、類型、狀態、標題、上層）。可只列某個節點的下一層，或只列根專案。寫入前先用它確認要掛在哪裡。',
-    props: {parent: str('只列這個節點的下一層；填 "root" 只列根專案；不填列出全部')},
+    props: {parent: str('只列這個節點的下一層；填 "root" 只列根專案；不填列出全部'), include_skipped: INCLUDE_SKIPPED},
     async run(db, a) {
-      const all = [...db.nodes.values()], list = !a.parent ? all : a.parent === 'root' ? all.filter(n => !n.parents.length) : all.filter(n => n.parents.includes(existing(db, a.parent, 'parent')))
-      return list.length ? list.map(nodeLine).join('\n') : '（沒有節點）'
+      const all = [...db.nodes.values()], named = a.parent && a.parent !== 'root'
+      const found = !a.parent ? all : a.parent === 'root' ? all.filter(n => !n.parents.length) : all.filter(n => n.parents.includes(existing(db, a.parent, 'parent')))
+      // 直接指定某個節點的下一層算是明確要求，不略過。
+      const list = named || a.include_skipped === true ? found : found.filter(n => !db.quiet.has(n.id))
+      return (list.length ? list.map(nodeLine).join('\n') : '（沒有節點）') + quietNote(db, found.length - list.length, '個節點')
     }},
   {name: 'get_node', read: true, description: '讀一個節點：摘要、目前的本文、下一層節點，以及底下紀錄的清單（只有標題，內容用 get_log 讀）。',
     props: {id: str('節點 id')}, required: ['id'],
@@ -289,12 +311,13 @@ const TOOLS = [
         l.respondsTo.length ? `回應：${l.respondsTo.join(', ')}` : '', l.supersedes.length ? `取代：${l.supersedes.join(', ')}` : '', '', l.body].filter((x, i) => x !== '' || i === 4)
         .concat(from.length ? ['', '## 這筆紀錄的關聯', ...from.map(k => linkLine(db, k))] : [], to.length ? ['', '## 指向這筆紀錄的關聯', ...to.map(k => linkLine(db, k))] : []).join('\n')
     }},
-  {name: 'search', read: true, description: '在節點與紀錄的標題、摘要、內文裡找關鍵字，回傳符合的片段。', props: {query: str('關鍵字')}, required: ['query'],
+  {name: 'search', read: true, description: '在節點與紀錄的標題、摘要、內文裡找關鍵字，回傳符合的片段。', props: {query: str('關鍵字'), include_skipped: INCLUDE_SKIPPED}, required: ['query'],
     async run(db, a) {
-      const q = need(a.query, 'query', 100).toLowerCase(), hits = []
-      for (const n of db.nodes.values()) { const s = snippet(`${n.title}\n${n.caseId}\n${n.term}\n${n.summary}\n${n.scope}\n${n.body}`, q); if (s) hits.push(`節點 ${n.id}｜${n.title}｜…${s}…`) }
-      for (const l of db.logs.values()) { const s = snippet(`${l.title}\n${l.body}`, q); if (s && isNote(l)) hits.push(`紀錄 ${l.id}｜節點 ${l.target}｜${l.title}｜…${s}…`) }
-      return hits.length ? hits.slice(0, 40).join('\n') + (hits.length > 40 ? `\n（共 ${hits.length} 筆，只列前 40 筆）` : '') : '沒有符合的內容'
+      const q = need(a.query, 'query', 100).toLowerCase(), hits = [], all = a.include_skipped === true
+      let left = 0
+      for (const n of db.nodes.values()) { if (!all && db.quiet.has(n.id)) { if (snippet(`${n.title}\n${n.summary}\n${n.body}`, q)) left++; continue } const s = snippet(`${n.title}\n${n.caseId}\n${n.term}\n${n.summary}\n${n.scope}\n${n.body}`, q); if (s) hits.push(`節點 ${n.id}｜${n.title}｜…${s}…`) }
+      for (const l of db.logs.values()) { const s = snippet(`${l.title}\n${l.body}`, q); if (s && isNote(l) && !all && db.quiet.has(l.target)) { left++; continue } if (s && isNote(l)) hits.push(`紀錄 ${l.id}｜節點 ${l.target}｜${l.title}｜…${s}…`) }
+      return (hits.length ? hits.slice(0, 40).join('\n') + (hits.length > 40 ? `\n（共 ${hits.length} 筆，只列前 40 筆）` : '') : '沒有符合的內容') + quietNote(db, left, '筆符合的結果')
     }},
   {name: 'add_log', description: '在某個節點底下新增一筆紀錄（筆記、參數、研究、素材、進度）。只新增，不會改到既有檔案。',
     props: {target_node_id: str('要掛在哪個節點'), type: {type: 'string', enum: LOG_TYPES, description: 'detail 細節、param 參數、research 研究、resource 素材、log 進度'},
@@ -405,13 +428,14 @@ const INSTRUCTIONS = `這是使用者的私人筆記（COMMIT-VERSE）。樹狀�
 author 一律填你自己的名字。狀態、等級、採用、釘選由擁有者自己設定；有建議就在回覆裡說明，不要寫進筆記。
 案件（有 case_id 的節點）的現況只看擁有者在案件節點上的最新裁決，用 list_cases 或 get_node 查，不要在別處另外記狀態，也不要自己裁決。
 要讓節點或「單獨一筆紀錄」指向案件、其他筆記、新定義或別的知識庫，用 add_link；資料過時用 add_link 加 stale，原文不要改。「非最新資料」和「廢案」是兩回事。
-同一個代號查到不同定義時，各建一筆辭典節點並用 add_link 附上來源，不要自己決定哪個正確。`
+同一個代號查到不同定義時，各建一筆辭典節點並用 add_link 附上來源，不要自己決定哪個正確。
+筆記 repo 根目錄的 SKILL.md 若有「例行讀取排除清單」，清單上的根專案和它們底下的節點在例行讀取（瀏覽、整理、掃描、搜尋）時略過；list_nodes 和 search 預設已經略過。使用者明確指定要讀時才讀。這份清單由擁有者在網站上開關，不要修改。`
 
 // ---- MCP（stdio，一行一則 JSON-RPC） ----
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 async function handle(m) {
   if (m.method === 'initialize') return {protocolVersion: VERSIONS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONS[1],
-    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.1.0'}, instructions: INSTRUCTIONS}
+    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.2.0'}, instructions: INSTRUCTIONS}
   if (m.method === 'ping') return {}
   if (m.method === 'tools/list') return {tools: TOOLS.map(t => ({name: t.name, description: t.description, annotations: {readOnlyHint: !!t.read},
     inputSchema: {type: 'object', properties: t.props, required: t.required || []}}))}
