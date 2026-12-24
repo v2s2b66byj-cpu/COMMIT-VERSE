@@ -6449,10 +6449,12 @@
     // ---------------------------------------------------------------- dictionary: the table to look things up in
     // One row per definition in use, under its category. The categories are data, not code: they live in the notes repo as
     // dictionary/categories.json, { format: "commit-verse-dictionary-categories", categories: [{ name, groups: [{ name, series: ["…"] }] }] },
-    // and sort definitions by their series. A series that is not listed is shown as not sorted yet; codes without a definition always
-    // form a category of their own.
+    // and sort definitions by their series. A series that is not listed is shown as not sorted yet; codes still without a definition
+    // form a category of their own. "not_defined": [{ term, reason, ids: [] }] lists the words that need no definition here, because
+    // they already mean something outside; ids names the dictionary entries that belong to such a word, if there are any.
     const DICT_UNSORTED = "還沒分類";
-    const DICT_BLANK = "沒有定義";
+    const DICT_BLANK = "還沒有定義";
+    const DICT_OUTSIDE = "不定義";
     // "\\_" is how some notes escape an underscore; it is the same word
     const plainWord = (s) => String(s || "").replace(/\\+_/g, "_");
     const seriesKey = (s) => plainWord(s).trim().toLowerCase();
@@ -6460,17 +6462,21 @@
       let doc;
       try { doc = JSON.parse(text); } catch { throw new Error("這不是有效的 JSON 檔"); }
       if (!doc || doc.format !== "commit-verse-dictionary-categories" || !Array.isArray(doc.categories)) throw new Error("這不是辭典分類檔（format 要是 commit-verse-dictionary-categories）");
-      return doc.categories.slice(0, 100).map((c) => ({
+      const outside = (Array.isArray(doc.not_defined) ? doc.not_defined : []).slice(0, 500).map((x, i) => ({
+        id: `not-defined-${i}`, term: cleanShort(x && x.term, 60), summary: cleanShort(x && x.reason, 300), ids: (x && Array.isArray(x.ids) ? x.ids : []).map(String)
+      })).filter((x) => x.term);
+      const list = doc.categories.slice(0, 100).map((c) => ({
         name: cleanShort(c && c.name, 40),
         groups: (c && Array.isArray(c.groups) ? c.groups : []).map((x) => ({ name: cleanShort(x && x.name, 60), series: (x && Array.isArray(x.series) ? x.series : []).map(seriesKey) }))
       })).filter((c) => c.name && c.groups.length);
+      return { list, outside };
     }
     async function loadDictCategories() {
       const f = state.dictCategoryFile;
       if (!f) { state.dictCategories = null; return; }
       if (state.dictCategories && state.dictCategories.sha === f.sha) return;
-      const before = state.dictCategories && state.dictCategories.list;
-      state.dictCategories = { sha: f.sha, list: before || null };
+      const before = { list: (state.dictCategories && state.dictCategories.list) || null, outside: (state.dictCategories && state.dictCategories.outside) || [] };
+      state.dictCategories = { sha: f.sha, ...before };
       let next;
       try {
         let text = await repoCache.get("blobs", f.sha);
@@ -6478,16 +6484,17 @@
           text = base64ToUtf8((await ghRequest(`/git/blobs/${f.sha}`)).content);
           await repoCache.put("blobs", f.sha, text);
         }
-        next = { sha: f.sha, list: readCategories(text) };
+        next = { sha: f.sha, ...readCategories(text) };
       } catch (err) {
-        next = { sha: f.sha, list: before || null, error: err.message };
+        next = { sha: f.sha, ...before, error: err.message };
       }
       if (!state.dictCategoryFile || state.dictCategoryFile.sha !== f.sha) return;
       state.dictCategories = next;
       if (state.tab === "dict" && !state.currentNodeId) render();
     }
     // [{ name, rows, groups: [{ name, rows }] }], in the order of the file. Without a file every series is its own group.
-    function dictTable(rows, g) {
+    const dictOutside = () => (state.dictCategories && state.dictCategories.outside) || [];
+    function dictTable(rows, outside, g) {
       const list = (state.dictCategories && state.dictCategories.list) || [];
       const place = {};
       list.forEach((c, i) => c.groups.forEach((x, j) => x.series.forEach((s) => { if (!own(place, s)) place[s] = [i, j]; })));
@@ -6499,21 +6506,33 @@
       };
       const unsorted = [];
       const blank = [];
+      const listed = new Set(dictOutside().flatMap((x) => x.ids));
       rows.forEach((n) => {
+        if (listed.has(n.id)) return;
         if (isUndefinedTerm(n)) { blank.push(n); return; }
         const at = own(place, seriesKey(n.series));
         if (at) out[at[0]].groups[at[1]].rows.push(n); else unsorted.push(n);
       });
-      out.push(bySeries(list.length ? DICT_UNSORTED : "全部代號", unsorted), { name: DICT_BLANK, groups: [{ name: "只查到用在哪裡，還沒寫意思", rows: blank }] });
+      out.push(bySeries(list.length ? DICT_UNSORTED : "全部代號", unsorted), { name: DICT_OUTSIDE, groups: [{ name: "本來就有的詞，這裡不另外定義", rows: outside.slice(), fixed: true }] }, { name: DICT_BLANK, groups: [{ name: "只查到用在哪裡，還沒寫意思", rows: blank }] });
       out.forEach((c) => {
         c.groups = c.groups.filter((x) => x.rows.length);
-        c.groups.forEach((x) => x.rows.sort((a, b) => termName(a, g).localeCompare(termName(b, g), undefined, { numeric: true })));
+        c.groups.filter((x) => !x.fixed).forEach((x) => x.rows.sort((a, b) => termName(a, g).localeCompare(termName(b, g), undefined, { numeric: true })));
         c.count = c.groups.reduce((sum, x) => sum + x.rows.length, 0);
       });
       return out.filter((c) => c.count);
     }
     // The body of a code without a definition says where it was seen; the lead-in only repeats that there is no definition.
     const whereUsed = (n) => (plainWord(n.body).split("\n").map((x) => x.trim()).filter(Boolean)[0] || "").replace(/^[^：。]{0,12}沒有(寫)?定義[：。](用在哪裡：)?/, "") || "只查到代號";
+    function outsideRow(x, g) {
+      const defs = x.ids.map((id) => own(g.nodeMap, id)).filter(Boolean);
+      return `
+        <tr data-outside-row="${escapeHtml(x.term)}">
+          <th scope="row" class="dict-code font-mono text-xs font-semibold text-slate-100">${escapeHtml(x.term)}</th>
+          <td class="text-xs leading-relaxed text-slate-300">${escapeHtml(x.summary || "（沒有寫理由）")}
+            ${defs.map((n) => `<button type="button" data-link-open="${escapeHtml(n.id)}" class="block text-[11px] text-cyan-300">看辭典裡的紀錄</button>`).join("")}</td>
+          <td class="dict-scope"></td>
+        </tr>`;
+    }
     function dictTableRow(n, g, blank) {
       const isOpen = state.dictRow === n.id;
       const name = plainWord(termName(n, g));
@@ -6549,9 +6568,10 @@
     }
     function renderDictTable(live, q, g) {
       const hit = (n) => !q || `${n.term} ${termLabelOf(n, g)} ${n.series || ""} ${n.title} ${n.summary || ""} ${n.scope || ""} ${n.body || ""}`.toLowerCase().includes(q);
-      const every = dictTable(live, g);
+      const outside = dictOutside();
+      const every = dictTable(live, outside, g);
       const chosen = every.some((c) => c.name === state.dictCategory) ? state.dictCategory : "";
-      const found = q ? dictTable(live.filter(hit), g) : every;
+      const found = q ? dictTable(live.filter(hit), outside.filter((x) => `${x.term} ${x.summary}`.toLowerCase().includes(q)), g) : every;
       const shown = found.filter((c) => !chosen || c.name === chosen);
       const elsewhere = chosen && q ? found.filter((c) => c.name !== chosen).reduce((sum, c) => sum + c.count, 0) : 0;
       const count = (name) => (found.find((c) => c.name === name) || { count: 0 }).count;
@@ -6568,7 +6588,7 @@
               ${c.groups.map((x) => `
                 <tbody>
                   <tr><th colspan="3" scope="rowgroup" class="text-[11px] font-semibold text-cyan-300">${escapeHtml(x.name)}</th></tr>
-                  ${x.rows.map((n) => dictTableRow(n, g, c.name === DICT_BLANK)).join("")}
+                  ${x.rows.map((n) => (x.fixed ? outsideRow(n, g) : dictTableRow(n, g, c.name === DICT_BLANK))).join("")}
                 </tbody>`).join("")}
             </table>
           </section>`).join("")}
@@ -6677,7 +6697,7 @@
           <input id="dict-search" type="search" value="${escapeHtml(state.dictQuery)}" placeholder="搜尋代號、系列、定義、適用範圍" class="${FIELD_CLS}" />
           ${all.length ? `
             <div class="flex flex-wrap gap-1.5">
-              ${filterButton("table", "總表", live.length)}
+              ${filterButton("table", "總表", dictTable(live, dictOutside(), g).reduce((sum, c) => sum + c.count, 0))}
               ${groups.length ? filterButton("todo", "要處理", open.length) + filterButton("done", "已定案", done.length) : ""}
               ${filterButton("all", "含停用", all.length)}
             </div>` : ""}
