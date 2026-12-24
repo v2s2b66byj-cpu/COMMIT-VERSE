@@ -105,7 +105,7 @@ function readItem(file, raw) {
     const caseId = text(meta.case_id).trim(), term = text(meta.term).replace(/\s+/g, ' ').trim()
     return {...common, parents, kind: !parents.length ? 'project' : meta.kind === 'approach' ? 'approach' : 'topic',
       status: ['active', 'exploring', 'adopted', 'parked'].includes(meta.status) ? meta.status : 'exploring', summary: text(meta.summary),
-      caseId: CASE_ID_RE.test(caseId) ? caseId : '', term, series: term ? text(meta.series).trim() : '', scope: term ? text(meta.scope).trim() : '',
+      caseId: CASE_ID_RE.test(caseId) ? caseId : '', term, suggestKeep: !!term && text(meta.suggest).trim() === 'keep', series: term ? text(meta.series).trim() : '', scope: term ? text(meta.scope).trim() : '',
       defBy: term ? [text(meta.def_by) || (text(meta.def_lib) && text(meta.def_lib) + ' 文件'), text(meta.def_at)].map(x => String(x || '').trim()).filter(Boolean).join('，') : '',
       sources: term && Array.isArray(meta.sources) ? meta.sources.map(x => String(x).trim()).filter(Boolean).slice(0, 20) : []}
   }
@@ -121,7 +121,7 @@ function readItem(file, raw) {
 const quote = v => JSON.stringify(String(v ?? ''))
 const tagList = tags => `[${(tags || []).map(t => String(t).replace(/[\[\],"']/g, ' ').replace(/(^|\s)#+/g, '$1').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ')}]`
 const nodeMarkdown = n => ['---', `id: ${n.id}`, `kind: ${n.kind}`, 'parents:' + (n.parents.length ? '\n' + n.parents.map(p => `  - ${p}`).join('\n') : ' []'),
-  `title: ${quote(n.title)}`, 'status: exploring', ...n.caseId ? [`case_id: ${quote(n.caseId)}`] : [],
+  `title: ${quote(n.title)}`, ...n.caseId || n.term ? [] : ['status: exploring'], ...n.caseId ? [`case_id: ${quote(n.caseId)}`] : [],
   ...n.term ? [`term: ${quote(n.term)}`, `series: ${quote(n.series)}`, `scope: ${quote(n.scope)}`] : [],
   ...n.term && n.proposed ? ['suggest: "keep"', ...n.proposedNote ? [`suggest_note: ${quote(n.proposedNote)}`] : []] : [], `author: ${n.author}`, `summary: ${quote(n.summary)}`, `tags: ${tagList(n.tags)}`, '---', n.body].join('\n').trim() + '\n'
 const logMarkdown = l => ['---', `id: ${l.id}`, `target_node_id: ${l.target}`, `type: ${l.type}`, `title: ${quote(l.title)}`,
@@ -367,6 +367,7 @@ async function load() {
   const ordered = t => [...logs.values()].filter(l => l.type === t).sort((a, b) => order(a) < order(b) ? -1 : 1)
   for (const l of ordered('ruling')) nodes.get(l.target)?.rulings.push(l)
   for (const n of nodes.values()) if (n.caseId || n.term) {
+    n.rivals = n.term ? terms.get(n.term.toLowerCase()).length - 1 : 0
     const table = n.caseId ? CASE_STATUS : TERM_STATUS, last = n.rulings.filter(l => l.author === 'me' && Object.hasOwn(table, l.rulingStatus)).pop()
     n.recordStatus = last ? last.rulingStatus : 'pending'
     n.ruling = last || null
@@ -411,7 +412,7 @@ function targetLabel(db, t) {
   if (t.kind === 'missing') return `找不到的目標 ${t.ref}`
   const n = db.nodes.get(t.id)
   return n.caseId ? `案件 ${n.caseId}「${n.title}」（${n.id}，現況：${CASE_STATUS[n.recordStatus]}）`
-    : n.term ? `代號 ${n.label || n.term}「${n.title}」（${n.id}，${TERM_STATUS[n.recordStatus]}）` : `節點 ${n.id}「${n.title}」`
+    : n.term ? `代號 ${n.label || n.term}「${n.title}」（${n.id}，${shownStatus(n)}）` : `節點 ${n.id}「${n.title}」`
 }
 const sourceLabel = (db, id) => db.nodes.has(id) ? `節點 ${id}` : `紀錄 ${id}（節點 ${db.logs.get(id).target}）`
 function linkLine(db, k) {
@@ -422,7 +423,7 @@ function linkLine(db, k) {
 const linksFrom = (db, id) => db.links.filter(k => k.from === id)
 const linksTo = (db, id) => db.links.filter(k => k.targets.some(t => t.id === id))
 const recordLine = n => n.caseId ? `案件編號：${n.caseId}｜現況：${CASE_STATUS[n.recordStatus]}${n.ruling?.body ? '｜最新裁決：' + n.ruling.body.replace(/\s+/g, ' ') : ''}`
-  : n.term ? `辭典代號：${n.term}${n.label ? `（擁有者用「${n.label}」和同代號的其他定義區分）` : ''}${n.series ? `（${n.series} 系列）` : ''}｜狀態：${TERM_STATUS[n.recordStatus]}｜適用範圍：${n.scope || '（未填）'}${n.defBy ? '｜定義出處：' + n.defBy : ''}${n.sources.length ? `（${n.sources.join('、')}）` : ''}` : ''
+  : n.term ? `辭典代號：${n.term}${n.label ? `（擁有者用「${n.label}」和同代號的其他定義區分）` : ''}${n.series ? `（${n.series} 系列）` : ''}｜狀態：${shownStatus(n)}｜適用範圍：${n.scope || '（未填）'}${n.defBy ? '｜定義出處：' + n.defBy : ''}${n.sources.length ? `（${n.sources.join('、')}）` : ''}` : ''
 async function create(db, file, markdown, author) {
   if (db.paths.has(file.toLowerCase())) throw new Error(`已經有 ${file}，請換一個 id`)
   await gh(db.cfg, `/contents/${encodePath(file)}`, {method: 'PUT', body: {message: `Add ${file} (author: ${author})`, content: Buffer.from(markdown).toString('base64'), branch: db.cfg.branch,
@@ -502,7 +503,10 @@ function checkLoop(db, id, hardDeps) {
 
 const INCLUDE_SKIPPED = {type: 'boolean', description: '設為 true 才會包含「例行讀取排除清單」上的根專案和它們底下的節點。只有使用者明確要求讀那些內容時才用'}
 const quietNote = (db, n, what) => n ? `\n（例行讀取排除清單：${db.quietRoots.join('、')}。已略過 ${n} ${what}。使用者明確要求時，加上 include_skipped: true，或直接用 get_node 指定節點。）` : ''
-const nodeLine = n => `${n.id} | ${n.kind} | ${n.caseId ? `案件 ${n.caseId} ${CASE_STATUS[n.recordStatus]}` : n.term ? `代號 ${n.term} ${TERM_STATUS[n.recordStatus]}` : n.status} | ${n.title}${n.parents.length ? ' | 上層：' + n.parents.join(', ') : ''}`
+// 案件和辭典代號只有一種狀態：擁有者最新的裁決。
+const shownStatus = n => n.caseId ? CASE_STATUS[n.recordStatus] : !n.term ? n.status : n.recordStatus !== 'pending' ? `已裁決：${TERM_STATUS[n.recordStatus]}`
+  : n.rivals || n.suggestKeep ? TERM_STATUS.pending : n.summary ? '沒有衝突' : '還沒有定義'
+const nodeLine = n => `${n.id} | ${n.kind} | ${n.caseId ? `案件 ${n.caseId} ${CASE_STATUS[n.recordStatus]}` : n.term ? `代號 ${n.term} ${shownStatus(n)}` : n.status} | ${n.title}${n.parents.length ? ' | 上層：' + n.parents.join(', ') : ''}`
 const snippet = (s, q) => { const i = s.toLowerCase().indexOf(q); return i < 0 ? '' : s.slice(Math.max(0, i - 30), i + q.length + 50).replace(/\s+/g, ' ') }
 
 const str = description => ({type: 'string', description}), strList = description => ({type: 'array', items: {type: 'string'}, description})
@@ -528,7 +532,7 @@ const TOOLS = [
       const logs = [...db.logs.values()].filter(l => l.target === n.id && isNote(l)).sort((x, y) => x.id < y.id ? 1 : -1)
       const from = linksFrom(db, n.id), to = linksTo(db, n.id), same = n.term ? (db.terms.get(n.term.toLowerCase()) || []).filter(x => x !== n.id) : []
       const mark = l => { const ks = linksFrom(db, l.id); return (ks.some(k => k.log.stale) ? ' | 非最新資料' : '') + (ks.length ? ` | 關聯 ${ks.length} 筆` : '') }
-      return [`# ${n.title}（${n.id}）`, `類型：${n.kind}｜狀態：${n.status}｜建立者：${n.author}${n.revised ? `｜目前本文來自改版 ${n.revised}（${n.textAuthor}）` : ''}`,
+      return [`# ${n.title}（${n.id}）`, `類型：${n.kind}｜狀態：${shownStatus(n)}｜建立者：${n.author}${n.revised ? `｜目前本文來自改版 ${n.revised}（${n.textAuthor}）` : ''}`,
         `上層：${n.parents.join(', ') || '（根專案）'}`, n.tags.length ? `標籤：${n.tags.join(', ')}` : '', recordLine(n), `摘要：${n.summary || '（無）'}`,
         ...(() => { const mine = [...db.tasks.values()].filter(t => t.node === n.id); if (!mine.length) return []; const an = analyzeTasks([...db.tasks.values()]); return mine.map(t => `任務紀錄：${taskLine(an, t.id)}`) })(),
         same.length ? `同一個代號還有其他定義（由擁有者裁決哪個算數）：${same.join(', ')}` : '',
@@ -662,7 +666,7 @@ const TOOLS = [
       const open = code => { const l = live(code); return l.length > 1 && !(l.every(n => n.recordStatus === 'current') && new Set(l.map(n => (n.label || n.term).toLowerCase())).size === l.length) }
       const list = [...db.nodes.values()].filter(n => n.term && (!series || n.series.toLowerCase() === series) && (!q || `${n.term}\n${n.label}\n${n.series}\n${n.title}\n${n.summary}\n${n.scope}\n${n.body}`.toLowerCase().includes(q)))
         .sort((x, y) => (x.series + '|' + x.term).localeCompare(y.series + '|' + y.term, undefined, {numeric: true}))
-      return list.length ? list.map(n => `${n.label && n.label !== n.term ? `${n.label}（代號 ${n.term}）` : n.term} | ${n.series || '（無系列）'} | ${TERM_STATUS[n.recordStatus]} | 定義：${n.summary || '（未填）'} | 適用範圍：${n.scope || '（未填）'} | 節點 ${n.id} | 來源關聯 ${linksFrom(db, n.id).length + n.sources.length} 筆${n.recordStatus !== 'retired' && open(n.term) ? ` | 同代號有 ${live(n.term).length} 個定義，待裁決` : ''}`).join('\n') : '沒有符合的代號'
+      return list.length ? list.map(n => `${n.label && n.label !== n.term ? `${n.label}（代號 ${n.term}）` : n.term} | ${n.series || '（無系列）'} | ${shownStatus(n)} | 定義：${n.summary || '（未填）'} | 適用範圍：${n.scope || '（未填）'} | 節點 ${n.id} | 來源關聯 ${linksFrom(db, n.id).length + n.sources.length} 筆${n.recordStatus !== 'retired' && open(n.term) ? ` | 同代號有 ${live(n.term).length} 個定義，待裁決` : ''}`).join('\n') : '沒有符合的代號'
     }},
   {name: 'list_tasks', read: true, description: '列出任務紀錄與算出來的現況：哪些現在可以開始、哪些被擋住和原因、建議的施工順序、有沒有循環依賴。只有硬依賴會擋住任務；排程偏好只影響建議順序。',
     props: {status: {type: 'string', enum: Object.keys(TASK_STATUS), description: 'ready 可執行、doing 進行中、blocked 被阻塞、done 完成、cancelled 取消；不填列出全部'}, node: str('只列連到這個節點的任務'), query: str('關鍵字（名稱、目標、驗收、做法）')},

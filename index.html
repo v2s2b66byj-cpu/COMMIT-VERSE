@@ -1247,6 +1247,7 @@
         const categoryEntry = (tree.tree || []).find((e) => e.type === "blob" && e.path === DICT_CATEGORIES_PATH);
         state.dictCategoryFile = categoryEntry ? { path: categoryEntry.path, sha: String(categoryEntry.sha) } : null;
         await repoCache.put("meta", `dictcat:${ns}`, categoryEntry ? String(categoryEntry.sha) : "");
+        loadDictCategories(); // not waited for: only the dictionary and the wording of a code's state use it
         const skillEntry = (tree.tree || []).find((e) => e.type === "blob" && e.path === SKILL_PATH);
         skillSha = skillEntry ? String(skillEntry.sha) : "";
         await repoCache.put("meta", `skill:${ns}`, skillSha);
@@ -1713,7 +1714,7 @@
     function effectiveNodeFields(nodeId) {
       const node = getMergedData().nodes.find((n) => n.id === nodeId);
       if (!node) return null;
-      return { parents: [...(node.parents || [])], adopted_in: getEffectiveAdoptedPaths(node), pinned: isNodePinned(node), status: node.status, rarity: rarityOf(node) };
+      return { parents: [...(node.parents || [])], adopted_in: getEffectiveAdoptedPaths(node), pinned: isNodePinned(node), status: isRecordNode(node) ? "" : node.status, rarity: rarityOf(node) };
     }
 
     const nodeUpdateChains = {};
@@ -1878,7 +1879,7 @@
         `kind: ${n.kind}`,
         `parents:${parentsYaml}`,
         `title: ${yamlQuote(n.title)}`,
-        `status: ${n.status}`,
+        ...(isRecordNode(n) ? [] : [`status: ${n.status}`]),
         ...(isNodePinned(n) ? ["pinned: true"] : []),
         ...(rarityOf(n) ? [`rarity: ${rarityOf(n)}`] : []),
         ...recordNodeYaml(n),
@@ -2224,7 +2225,7 @@
         otherPaths.forEach((p) => lines.push(`  - ${fmtPath(p)}${isAdoptedInTrail(rootNode, p) ? "（★該路徑採用中）" : ""}`));
       }
       lines.push(
-        `- 類型：${rootNode.kind} | 狀態：${rootNode.status} | 來源：${getAuthor(rootNode)}${rarityOf(rootNode) ? ` | 等級：${RARITY_META[rarityOf(rootNode)].label} ${RARITY_META[rarityOf(rootNode)].en}` : ""} | 子孫總數：${g.getDescendants(rootId).size}`,
+        `- 類型：${rootNode.kind} | 狀態：${shownStatus(rootNode, g)} | 來源：${getAuthor(rootNode)}${rarityOf(rootNode) ? ` | 等級：${RARITY_META[rarityOf(rootNode)].label} ${RARITY_META[rarityOf(rootNode)].en}` : ""} | 子孫總數：${g.getDescendants(rootId).size}`,
         ""
       );
 
@@ -2246,7 +2247,7 @@
         lines.push("## [祖先鏈摘要（Ancestor Chain）]");
         const ancLine = (aid, note) => {
           const a = g.nodeMap[aid];
-          return `- **${a.title}**${note} (\`${aid}\` | ${a.kind} | ${a.status} | author: ${getAuthor(a)})：${a.summary}`;
+          return `- **${a.title}**${note} (\`${aid}\` | ${a.kind} | ${shownStatus(a, g)} | author: ${getAuthor(a)})：${a.summary}`;
         };
         trailAnc.forEach((aid) => lines.push(ancLine(aid, "")));
         otherAnc.forEach((aid) => lines.push(ancLine(aid, "（僅在其他共用路徑上）")));
@@ -2276,7 +2277,7 @@
           const adoptedMark = sibHere
             ? " ★本路徑採用中"
             : (adPaths.length ? ` ☆採用於其他路徑 (${adPaths.map((p) => p.join(" > ")).join(", ")})` : (sn.status === "adopted" ? " ★目前在用" : ""));
-          lines.push(`- **${sn.title}**${adoptedMark} (\`${sid}\` | ${sn.kind} | ${sn.status} | author: ${getAuthor(sn)})：${sn.summary}`);
+          lines.push(`- **${sn.title}**${adoptedMark} (\`${sid}\` | ${sn.kind} | ${shownStatus(sn, g)} | author: ${getAuthor(sn)})：${sn.summary}`);
         });
         lines.push("");
       }
@@ -2299,7 +2300,7 @@
         else if (n.status === "adopted") marks.push("★目前在用");
         if (isMyNote(n)) marks.push("✍️我寫的");
         const mstr = marks.length ? ` [${marks.join(" · ")}]` : "";
-        lines.push(`${h} ${n.title} (\`${nid}\` | ${n.kind} | ${n.status} | author: ${getAuthor(n)})${mstr}`);
+        lines.push(`${h} ${n.title} (\`${nid}\` | ${n.kind} | ${shownStatus(n, g)} | author: ${getAuthor(n)})${mstr}`);
         lines.push(`- 摘要：${n.summary}`);
         recordContextLines(n, g).forEach((ln) => lines.push(ln));
         taskContextLines(nid).forEach((ln) => lines.push(ln));
@@ -2332,7 +2333,7 @@
       // All Existing Node IDs Index
       lines.push("## [全站現有節點 ID 速查表（避免重複建立或指錯 parent）]");
       g.nodes.forEach((n) => {
-        lines.push(`- \`${n.id}\` — ${n.title} (${n.kind}, ${n.status})`);
+        lines.push(`- \`${n.id}\` — ${n.title} (${n.kind}, ${shownStatus(n, g)})`);
       });
       return lines.join("\n");
     }
@@ -2443,12 +2444,12 @@
         const adCount = getValidAdoptedPaths(n, g).length;
         const marks = `${adCount ? "★採用於 " + adCount + " 條路徑" : (n.status === "adopted" ? "★" : "")}${isMyNote(n) ? "✍️" : ""}`;
         const activeLogs = (g.logsByNode[nid] || []).filter((lg) => !g.supersededMap[lg.id]).length;
-        lines.push(`${pad}- **${n.title}**${marks ? " " + marks : ""} (\`${nid}\` | ${n.kind} | ${n.status}) — 子孫: ${g.getDescendants(nid).size}, 有效紀錄: ${activeLogs}`);
+        lines.push(`${pad}- **${n.title}**${marks ? " " + marks : ""} (\`${nid}\` | ${n.kind} | ${shownStatus(n, g)}) — 子孫: ${g.getDescendants(nid).size}, 有效紀錄: ${activeLogs}`);
         (g.childrenMap[nid] || []).forEach((cid) => walk(cid, indent + 1));
       }
       roots.forEach((r) => walk(r.id, 0));
       lines.push("", "## [全站現有節點 ID 速查表]");
-      g.nodes.forEach((n) => lines.push(`- \`${n.id}\` — ${n.title} (${n.kind}, ${n.status})`));
+      g.nodes.forEach((n) => lines.push(`- \`${n.id}\` — ${n.title} (${n.kind}, ${shownStatus(n, g)})`));
       return lines.join("\n");
     }
 
@@ -3580,7 +3581,7 @@
           ${rows.map((row, idx) => {
             const n = g.nodeMap[row.id];
             const km = KIND_META[n.kind] || KIND_META.topic;
-            const sm = STATUS_META[n.status] || STATUS_META.exploring;
+            const sm = shownStatusMeta(n, g);
             const adopted = row.depth > 0 && isAdoptedInTrail(n, row.trail);
             const shared = (n.parents || []).length > 1;
             return `
@@ -3969,7 +3970,7 @@
         const kids = (g.childrenMap[nid] || []).filter((cid) => !trail.includes(cid) && visible(cid));
         const open = siteTreeIsOpen(key, depth, kids.length > 0, filtersActive);
         const km = KIND_META[n.kind] || KIND_META.topic;
-        const sm = STATUS_META[n.status] || STATUS_META.exploring;
+        const sm = shownStatusMeta(n, g);
         const adopted = depth > 0 && isAdoptedInTrail(n, trail);
         const shared = (n.parents || []).length > 1;
         const descCount = g.getDescendants(nid).size;
@@ -4328,7 +4329,7 @@
         `;
       }
       document.getElementById("manage-body").innerHTML = `
-        <section class="space-y-2">
+        ${isRecordNode(n) ? `<p data-record-status class="text-xs text-slate-300">狀態：${escapeHtml(shownStatus(n, g))}。這類節點的狀態只看你的裁決。</p>` : `<section class="space-y-2">
           <h4 class="text-xs font-semibold text-slate-200">狀態</h4>
           <div class="grid grid-cols-3 gap-2">
             ${SETTABLE_STATUSES.map((s) => {
@@ -4345,7 +4346,7 @@
             }).join("")}
           </div>
           <p class="text-[11px] text-slate-500 leading-relaxed">狀態描述這個節點自己進行到哪裡；「目前採用哪個方案」是另一件事，用節點頁的「設為本路徑採用」。</p>
-        </section>
+        </section>`}
         <section id="manage-rarity" class="pt-3 border-t border-slate-800 space-y-2">
           <h4 class="text-xs font-semibold text-slate-200">等級標籤</h4>
           <div class="grid grid-cols-2 gap-2">
@@ -5357,7 +5358,30 @@
       return `<span ${attr}="${key}" class="shrink-0 text-[10px] px-1.5 py-0.5 rounded border ${m.cls}">${m.label}</span>`;
     }
     const caseChip = (n, g) => statusChip(CASE_STATUS, caseStatusOf(n, g), "data-case-status");
-    const termChip = (n, g) => statusChip(TERM_STATUS, termStatusOf(n, g), "data-term-status");
+    const termChip = (n, g) => {
+      const key = termStatusOf(n, g);
+      const text = shownStatus(n, g);
+      const plain = text === "待裁決" || text === `已裁決：${TERM_STATUS[key].label}`;
+      return plain ? statusChip(TERM_STATUS, key, "data-term-status")
+        : `<span data-term-status="${key}" class="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-slate-700 text-slate-300">${escapeHtml(text)}</span>`;
+    };
+    // Cases and dictionary codes have one state only, the owner's latest ruling. The general status field says nothing about them,
+    // so it is neither shown, exported nor written for them.
+    const isRecordNode = (n) => isCaseNode(n) || isTermNode(n);
+    const recordStatusOf = (n, g) => (isCaseNode(n) ? caseStatusOf(n, g) : termStatusOf(n, g));
+    function shownStatus(n, g) {
+      if (!isRecordNode(n)) return n.status;
+      const key = recordStatusOf(n, g);
+      if (isTermNode(n) && dictOutside().some((x) => x.ids.includes(n.id))) return key === "current" ? "已裁決：不定義" : "不定義";
+      // a code with a single definition was never waiting for a ruling
+      // unless it was filed as one the owner decided on, which waits to be made current
+      if (isTermNode(n) && key === "pending" && n.suggest !== "keep" && (g.termsByCode[n.term.toLowerCase()] || []).length < 2) return isUndefinedTerm(n) ? "還沒有定義" : "沒有衝突";
+      return key === "pending" ? "待裁決" : `已裁決：${(isCaseNode(n) ? CASE_STATUS : TERM_STATUS)[key].label}`;
+    }
+    const RECORD_DOTS = { pending: "bg-sky-400", current: "bg-emerald-400", active: "bg-emerald-400", on_hold: "bg-amber-400" };
+    const shownStatusMeta = (n, g) => (isRecordNode(n)
+      ? { label: shownStatus(n, g), dot: RECORD_DOTS[recordStatusOf(n, g)] || "bg-slate-500", cls: "border-slate-700 text-slate-400" }
+      : STATUS_META[n.status] || STATUS_META.exploring);
     // Shown on cards wherever a node is listed.
     function recordBadge(n, g) {
       if (isCaseNode(n)) return `<span class="shrink-0 inline-flex items-center gap-1 text-[11px]"><span class="font-mono text-slate-300">${escapeHtml(n.case_id)}</span>${caseChip(n, g)}</span>`;
@@ -5595,7 +5619,7 @@
         const r = currentRuling(n, g);
         lines.push(`- 案件編號：${n.case_id}｜現況：${CASE_STATUS[caseStatusOf(n, g)].label}${r && r.body ? `｜最新裁決：${r.body.replace(/\s+/g, " ")}` : ""}`);
       }
-      if (isTermNode(n)) lines.push(`- 辭典代號：${n.term}${termLabelOf(n, g) ? `（擁有者用「${termLabelOf(n, g)}」和同代號的其他定義區分）` : ""}${n.series ? `（${n.series} 系列）` : ""}｜狀態：${TERM_STATUS[termStatusOf(n, g)].label}${n.scope ? `｜適用範圍：${n.scope}` : ""}${termOriginText(n) ? `｜定義出處：${termOriginText(n)}` : ""}${(n.sources || []).length ? `（${n.sources.join("、")}）` : ""}`);
+      if (isTermNode(n)) lines.push(`- 辭典代號：${n.term}${termLabelOf(n, g) ? `（擁有者用「${termLabelOf(n, g)}」和同代號的其他定義區分）` : ""}${n.series ? `（${n.series} 系列）` : ""}｜狀態：${shownStatus(n, g)}${n.scope ? `｜適用範圍：${n.scope}` : ""}${termOriginText(n) ? `｜定義出處：${termOriginText(n)}` : ""}${(n.sources || []).length ? `（${n.sources.join("、")}）` : ""}`);
       return lines.concat(linkContextLines(n.id, g, ""));
     }
 
@@ -8754,7 +8778,7 @@
 
     function renderNodeCard(n, g, isSwipe = false, contextTrail = null, hit = null) {
       const km = KIND_META[n.kind] || KIND_META.topic;
-      const sm = STATUS_META[n.status] || STATUS_META.exploring;
+      const sm = shownStatusMeta(n, g);
       const descCount = g.getDescendants(n.id).size;
       const childCount = (g.childrenMap[n.id] || []).length;
       const activeLogs = (g.logsByNode[n.id] || []).filter((lg) => !g.supersededMap[lg.id]).length;
@@ -8819,7 +8843,7 @@
     }
 
     function renderCompactGridTile(n, g) {
-      const sm = STATUS_META[n.status] || STATUS_META.exploring;
+      const sm = shownStatusMeta(n, g);
       const descCount = g.getDescendants(n.id).size;
       const pinned = isNodePinned(n);
       const myNode = isMyNote(n);
@@ -8895,7 +8919,7 @@
         if (!onlyRoots && state.kindFilter !== "全部" && n.kind !== state.kindFilter) return false;
         if (state.statusFilter === "adopted") {
           if (!getValidAdoptedPaths(n, g).length && n.status !== "adopted") return false;
-        } else if (state.statusFilter !== "全部" && n.status !== state.statusFilter) return false;
+        } else if (state.statusFilter !== "全部" && (isRecordNode(n) ? (state.statusFilter !== "exploring" || shownStatus(n, g) !== "待裁決") : n.status !== state.statusFilter)) return false;
         if (state.rarityFilter && rarityOf(n) !== state.rarityFilter) return false;
         if (terms.length) {
           const hit = searchNode(n, g, terms);
@@ -9020,7 +9044,7 @@
     function renderRecursiveNodeView(nodeId, g) {
       const n = g.nodeMap[nodeId];
       const km = KIND_META[n.kind] || KIND_META.topic;
-      const sm = STATUS_META[n.status] || STATUS_META.exploring;
+      const sm = shownStatusMeta(n, g);
       const childIds = g.childrenMap[nodeId] || [];
       const descCount = g.getDescendants(nodeId).size;
       const allPaths = g.getBreadcrumbPaths(nodeId);

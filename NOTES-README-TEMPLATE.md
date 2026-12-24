@@ -15,7 +15,7 @@ https://v2s2b66byj-cpu.github.io/COMMIT-VERSE/
 
 1. **只增不改**：不修改、不刪除 `nodes/` 和 `logs/` 裡既有的檔案。要補充內容，就新增一筆紀錄，或新增一個子節點。唯一的例外是 `tasks/` 裡的任務紀錄，見第 13 條。
 2. **作者如實填寫**：`author` 填自己的名字，例如 `claude`、`gemini`、`chatgpt`。`me` 只代表 repo 擁有者本人，AI 不可使用。
-3. **這些欄位只由擁有者維護**：節點的 `parents`、`adopted_in`、`pinned`、`status`、`rarity`。新節點的 `status` 一律填 `exploring`，不要填 `adopted_in`、`pinned` 和 `rarity`。你可以向擁有者提建議，例如哪個節點值得標成哪個等級、狀態該不該改、該採用哪個方案：在回覆裡說明建議和理由，由擁有者自己到網站上設定，不要寫進檔案。
+3. **這些欄位只由擁有者維護**：節點的 `parents`、`adopted_in`、`pinned`、`status`、`rarity`。新節點的 `status` 一律填 `exploring`（案件和辭典節點例外，不寫這一行，狀態只看裁決），不要填 `adopted_in`、`pinned` 和 `rarity`。你可以向擁有者提建議，例如哪個節點值得標成哪個等級、狀態該不該改、該採用哪個方案：在回覆裡說明建議和理由，由擁有者自己到網站上設定，不要寫進檔案。
 4. **`adopted_in` 的意思是「目前在用」**，不是「其他方案被否決」。沒被採用的方案仍可繼續展開與比較，不需要避開。
 5. **`supersedes` 只能收自己的舊版**：同一個作者、同一個節點底下的紀錄。要回應別人的紀錄請用 `responds_to`，兩筆會並列顯示。
 6. **id 等於檔名去掉 `.md`**，只用英數字和 `-`、`_`、`.`，開頭必須是英數字。不合規則的檔案會被網站略過。
@@ -211,7 +211,6 @@ kind: topic
 parents:
   - case-registry
 title: "案件標題"
-status: exploring
 case_id: "CASE-012"
 author: claude
 summary: "爭議點，一兩句話"
@@ -223,7 +222,7 @@ tags: []
 - `case_id` 是案件編號，整個 repo 不可重複。先看現有的編號再往下編：`grep -h "^case_id:" nodes/*.md`。
 - 可以掛在任何節點底下。沒有特別的地方就掛在 `case-registry`（案件總表；還沒有這個節點時由擁有者在網站上立第一個案件時建立，或自己先建一個同名的根節點）。
 - 案件的狀態有五種：`pending` 待裁決、`active` 有效、`closed` 結案、`on_hold` 暫緩、`void` 廢案。新案件一律是待裁決。
-- 狀態不寫在節點檔案裡。網站看的是這個節點上**擁有者（`author: me`）最新的一筆裁決**：
+- 狀態不寫在節點檔案裡，案件節點也不寫 `status` 這一行。網站看的是這個節點上**擁有者（`author: me`）最新的一筆裁決**：
 
 ```markdown
 ---
@@ -279,7 +278,6 @@ kind: topic
 parents:
   - level-dictionary
 title: "代號的名稱"
-status: exploring
 term: "L3"
 series: "L"
 scope: "適用範圍"
@@ -293,7 +291,7 @@ tags: []
 - 掛在 `level-dictionary`（辭典根節點）底下。還沒有這個節點時，由擁有者在網站上新增第一個代號時建立，或自己先建一個同 id 的根節點；網站的辭典頁標題會用這個根節點的標題。`term` 是代號，`series` 是所屬系列，`scope` 是適用範圍，`summary` 是現行定義。
 - 來源用 `type: link` 附上：`from` 填這個辭典節點，`to` 填出處的節點或紀錄，`relation` 寫「來源」。
 - 同一個代號查到不同定義時，各建一筆節點（id 不同、`term` 相同）並各自附來源。網站會把它們並列，由擁有者裁決哪一個現行、哪一個停用。
-- 狀態和案件一樣由擁有者的裁決決定：`current` 現行、`pending` 待裁決、`retired` 停用。
+- 辭典節點不寫 `status` 這一行。狀態和案件一樣由擁有者的裁決決定：`current` 現行、`pending` 待裁決、`retired` 停用。
 - 擁有者留下同代號的好幾個定義時，裁決裡會多一行 `label: "場景 L3"`，那是用來區分的名字，寫筆記時請用那個名字。
 - 要改定義或適用範圍，用 `type: revision`（見上一節），多寫一行 `scope: "新的適用範圍"`。
 
