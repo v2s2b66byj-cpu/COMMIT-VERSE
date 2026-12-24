@@ -4791,9 +4791,8 @@
       pending: { label: "待裁決", cls: "bg-amber-500/15 text-amber-200 border-amber-400/40" },
       retired: { label: "停用", cls: "bg-slate-700/60 text-slate-300 border-slate-500/60" }
     };
-    const KNOWN_LIBRARIES = { scenepress: "ScenePress", generalpress: "GeneralPress", "press-core": "Press Core" };
     const CASE_REGISTRY_ID = "case-registry";
-    const DICT_ROOT_ID = "kingdom-dictionary";
+    const DICT_ROOT_ID = "level-dictionary";
     const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
     const LIB_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
     const STALE_CLS = "border-orange-400/50 bg-orange-500/15 text-orange-200";
@@ -4881,7 +4880,7 @@
     }
     function buildRecordIndex(nodes, logs, nodeMap, logMap) {
       const bare = () => Object.create(null);
-      const idx = { rulings: bare(), linksFrom: bare(), linksTo: bare(), caseById: bare(), termsByCode: bare(), nodeMap, logMap };
+      const idx = { rulings: bare(), linksFrom: bare(), linksTo: bare(), caseById: bare(), termsByCode: bare(), usedLibraries: bare(), nodeMap, logMap };
       nodes.forEach((n) => {
         if (isCaseNode(n)) idx.caseById[String(n.case_id).toLowerCase()] = n.id;
         if (isTermNode(n)) (idx.termsByCode[String(n.term).toLowerCase()] = idx.termsByCode[String(n.term).toLowerCase()] || []).push(n.id);
@@ -4899,6 +4898,7 @@
         entry.to.forEach((t) => {
           const r = resolveLinkTarget(t, idx);
           if (r.id) (idx.linksTo[r.id] = idx.linksTo[r.id] || []).push(entry);
+          if (r.kind === "ext" && LIB_ID_RE.test(r.lib)) idx.usedLibraries[r.lib] = true;
         });
       });
       return idx;
@@ -4918,14 +4918,15 @@
     const staleQuotes = (sourceId, g) => staleEntries(sourceId, g).map((e) => e.quote).filter(Boolean);
 
     // ---------------------------------------------------------------- other knowledge bases
-    function loadLibraries() {
+    // No knowledge base is built in. The choices are the ones this repo's relations already point to (pass the index),
+    // plus the ones saved on this device together with their jump address.
+    function loadLibraries(g) {
       const saved = loadJsonStorage(STORAGE_KEYS.libraries, {}) || {};
       const out = {};
-      Object.keys(KNOWN_LIBRARIES).forEach((id) => { out[id] = { name: KNOWN_LIBRARIES[id], url: "" }; });
+      Object.keys((g && g.usedLibraries) || {}).sort().forEach((id) => { out[id] = { name: id, url: "" }; });
       Object.keys(saved).forEach((id) => {
-        if (!LIB_ID_RE.test(id) || !saved[id]) return;
-        if (!own(saved, id)) return;
-        out[id] = { name: cleanShort(saved[id].name, 40) || (own(out, id) ? out[id].name : id), url: cleanShort(saved[id].url, 300) };
+        if (!LIB_ID_RE.test(id) || !own(saved, id) || !saved[id]) return;
+        out[id] = { name: cleanShort(saved[id].name, 40) || id, url: cleanShort(saved[id].url, 300) };
       });
       return out;
     }
@@ -5052,7 +5053,7 @@
           <div data-ruling="${escapeHtml(lg.id)}" class="rounded-lg border border-slate-800 bg-slate-950/50 p-2 space-y-1 ${mine ? "" : "opacity-80"}">
             <div class="flex items-center gap-1.5 flex-wrap text-[10px]">
               ${st ? `<span class="px-1.5 py-0.5 rounded border ${st.cls}">${st.label}</span>` : ""}
-              <span class="px-1.5 py-0.5 rounded border ${mine ? "border-amber-400/40 bg-amber-500/10 text-amber-200" : "border-slate-700 text-slate-400"}">${mine ? "老闆裁決" : `${escapeHtml(getAuthor(lg))} 的建議，不影響狀態`}</span>
+              <span class="px-1.5 py-0.5 rounded border ${mine ? "border-amber-400/40 bg-amber-500/10 text-amber-200" : "border-slate-700 text-slate-400"}">${mine ? "裁決" : `${escapeHtml(getAuthor(lg))} 的建議，不影響狀態`}</span>
               <span class="text-slate-500">${escapeHtml(revisionTimeLabel(lg.id))}</span>
             </div>
             ${lg.body ? `<pre class="whitespace-pre-wrap font-sans text-[11px] text-slate-300 leading-relaxed">${escapeHtml(lg.body)}</pre>` : ""}
@@ -5072,7 +5073,7 @@
               ${caseChip(n, g)}
               <button type="button" data-open-ruling="${escapeHtml(n.id)}" class="ml-auto text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition">記錄裁決</button>
             </div>
-            <p class="text-[10px] text-slate-500 leading-relaxed">案件現在的狀態只記在這裡，由最新一筆老闆裁決決定。其他筆記指向這個案件時，顯示的就是這裡的狀態。</p>
+            <p class="text-[10px] text-slate-500 leading-relaxed">案件現在的狀態只記在這裡，由最新一筆裁決決定。其他筆記指向這個案件時，顯示的就是這裡的狀態。</p>
             <div class="text-[11px] font-semibold text-slate-300">裁決歷史</div>
             <div id="ruling-history" class="space-y-1.5">${rulingHistoryHtml(n, g, CASE_STATUS)}</div>
           </div>`);
@@ -5093,7 +5094,7 @@
             <div id="term-scope" class="text-[11px] text-slate-300 leading-relaxed"><span class="text-slate-500">適用範圍：</span>${escapeHtml(n.scope || "（還沒寫）")}</div>
             ${same.length ? `
               <div id="term-conflict" class="rounded-lg border border-amber-500/40 bg-amber-950/20 p-2 space-y-1.5">
-                <div class="text-[11px] font-semibold text-amber-200">同一個代號還有 ${same.length} 個定義，哪一個算數由老闆裁決</div>
+                <div class="text-[11px] font-semibold text-amber-200">同一個代號還有 ${same.length} 個定義，用「記錄裁決」決定哪一個現行</div>
                 ${same.map((o) => `
                   <button type="button" data-link-open="${escapeHtml(o.id)}" class="w-full text-left rounded-lg bg-slate-950/60 border border-slate-800 hover:border-slate-600 px-2 py-1.5 text-[11px] text-slate-300 transition">
                     <span class="inline-flex items-center gap-1.5">${termChip(o, g)}<span class="font-medium text-slate-100">${escapeHtml(o.title)}</span></span>
@@ -5308,7 +5309,7 @@
       if (!srcNode && !srcLog) return;
       const ownerId = srcNode ? srcNode.id : srcLog.target_node_id;
       state.recordCtx = { busy: false, sourceId, ownerId, targets: [], mode: "local" };
-      const libs = loadLibraries();
+      const libs = loadLibraries(g);
       openRecordModal(srcNode ? `加關聯：${srcNode.title}` : `這筆紀錄加關聯：${srcLog.title}`, `
         <form class="space-y-3">
           <div>
@@ -5328,11 +5329,11 @@
                   ${Object.keys(libs).map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(libs[id].name)}</option>`).join("")}
                   <option value="">其他（自己填識別名）</option>
                 </select>
-                <input id="rel-lib-custom" type="text" placeholder="知識庫識別名，例如 scenepress" class="${FIELD_CLS} hidden" />
+                <input id="rel-lib-custom" type="text" placeholder="知識庫識別名，例如 team-wiki" class="${FIELD_CLS} hidden" />
               </div>
               <input id="rel-ext-id" type="text" placeholder="那個知識庫裡的節點 ID" class="${FIELD_CLS}" />
               <input id="rel-lib-url" type="text" placeholder="跳轉網址（選填），用 {id} 代表節點 ID，例如 https://example.com/#node={id}" class="${FIELD_CLS}" />
-              <p class="text-[10px] text-slate-500 leading-relaxed">有填跳轉網址，關聯就能直接點過去；沒填只會顯示知識庫和節點 ID。網址只記在這台裝置上。</p>
+              <p class="text-[10px] text-slate-500 leading-relaxed">識別名自己取（英文小寫、數字、連字號），同一個知識庫每次用同一個名字；用過的會出現在選單裡。有填跳轉網址，關聯就能直接點過去；沒填只會顯示知識庫和節點 ID。網址只記在這台裝置上。</p>
               <button type="button" id="rel-ext-add" class="w-full text-xs py-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100">加入這個目標</button>
             </div>
           </div>
@@ -5383,7 +5384,7 @@
       const libSel = document.getElementById("rel-lib");
       const syncLib = () => {
         document.getElementById("rel-lib-custom").classList.toggle("hidden", libSel.value !== "");
-        const L = own(loadLibraries(), libSel.value);
+        const L = own(libs, libSel.value);
         document.getElementById("rel-lib-url").value = L ? L.url : "";
       };
       libSel.addEventListener("change", syncLib);
@@ -5439,7 +5440,7 @@
       state.recordCtx = { busy: false };
       openRecordModal("立案", `
         <form class="space-y-3">
-          <p class="text-[11px] text-slate-400 leading-relaxed">有爭議、需要老闆裁決的事才立案。新案件一律從「待裁決」開始。</p>
+          <p class="text-[11px] text-slate-400 leading-relaxed">有爭議、需要裁決的事才立案。新案件一律從「待裁決」開始。</p>
           <div class="grid grid-cols-3 gap-2">
             <div>
               <label class="${LABEL_CLS}">案件編號</label>
@@ -5474,7 +5475,7 @@
         if (!title) { showToast("請填標題"); return; }
         state.recordCtx.busy = true;
         const under = parent && document.getElementById("case-under-parent") && document.getElementById("case-under-parent").checked;
-        if (!under) await ensureContainer(CASE_REGISTRY_ID, "案件總表", "需要老闆裁決的案件都放在這裡。");
+        if (!under) await ensureContainer(CASE_REGISTRY_ID, "案件總表", "需要裁決的案件都放在這裡。");
         const nid = freshId(makeSlug(caseId, "case"), buildGraphIndex().nodeMap);
         await commitNewNode({ id: nid, kind: "topic", parents: [under ? parent.id : CASE_REGISTRY_ID], title, status: "exploring", author: "me", summary: fieldVal("case-summary"), tags: [], body: document.getElementById("case-body").value.trim(), case_id: caseId });
         if (under) {
@@ -5518,7 +5519,7 @@
                 <span class="block text-sm font-semibold text-slate-100 leading-snug">${escapeHtml(n.title)}</span>
                 ${n.summary ? `<span class="block text-[11px] text-slate-400 leading-snug">${escapeHtml(n.summary)}</span>` : ""}
               </button>`).join("")}
-            ${shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">${all.length ? "沒有符合的案件。" : "還沒有案件。有爭議、需要老闆裁決的事，按右上的「立案」。"}</p>`}
+            ${shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">${all.length ? "沒有符合的案件。" : "還沒有案件。有爭議、需要裁決的事，按右上的「立案」。"}</p>`}
           </div>
         </div>`;
     }
@@ -5528,7 +5529,7 @@
       state.recordCtx = { busy: false };
       openRecordModal("新增代號", `
         <form class="space-y-3">
-          <p class="text-[11px] text-slate-400 leading-relaxed">同一個代號如果查到不同的定義，各建一筆就好，不用先判斷哪個對。辭典會把它們並列，交給老闆裁決。</p>
+          <p class="text-[11px] text-slate-400 leading-relaxed">同一個代號如果查到不同的定義，各建一筆就好，不用先判斷哪個對。辭典會把它們並列，之後再裁決哪一個現行。</p>
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="${LABEL_CLS}">代號</label>
@@ -5567,7 +5568,7 @@
         if (!code || code.length > 40) { showToast("請填代號（40 個字以內）"); return; }
         if (!def) { showToast("請填現行定義"); return; }
         state.recordCtx.busy = true;
-        await ensureContainer(DICT_ROOT_ID, "王國等級辭典", "王國內各種等級、分類、縮寫及代號。");
+        await ensureContainer(DICT_ROOT_ID, "等級辭典", "各種等級、分類、縮寫及代號。");
         const series = fieldVal("term-series") || ((/^[A-Za-z]+/.exec(code) || [""])[0]).toUpperCase();
         const slug = makeSlug(code, "");
         const nid = freshId(slug ? `term-${slug}` : `term-${getTimestampPrefix()}`, buildGraphIndex().nodeMap);
@@ -5592,7 +5593,7 @@
         <div id="dict-view" class="px-3 py-4 space-y-3">
           <div class="flex items-center gap-2">
             <i data-lucide="book-a" class="w-4 h-4 text-cyan-300"></i>
-            <h2 class="text-sm font-semibold text-slate-100">王國等級辭典</h2>
+            <h2 id="dict-title" class="text-sm font-semibold text-slate-100">${escapeHtml((own(g.nodeMap, DICT_ROOT_ID) && g.nodeMap[DICT_ROOT_ID].title) || "等級辭典")}</h2>
             <span class="text-[11px] text-slate-500">${all.length} 筆</span>
             <button type="button" id="btn-new-term" class="ml-auto inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i>新增代號</button>
           </div>

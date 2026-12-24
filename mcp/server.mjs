@@ -344,7 +344,7 @@ const TOOLS = [
       return author === (n.textAuthor || n.author) ? `已更新節點 ${target} 的本文（改版 ${id}）。` : `已提出改版 ${id}。節點 ${target} 目前的本文是 ${n.textAuthor || n.author} 寫的，要由擁有者在網站上按「採用這版」才會生效。`
     }},
   {name: 'add_link', description: '建立一筆關聯，或把資料標為「非最新」。來源可以是節點，也可以是單獨一筆紀錄；目標可以是案件、其他節點或紀錄、辭典代號，或別的知識庫的節點（跨庫）。只新增一筆關聯紀錄，來源和目標的檔案都不會被修改，也不會複製對方的內容。',
-    props: {from: str('來源：節點 id，或單獨一筆紀錄的 id'), to: strList('目標清單。可填節點 id、紀錄 id、案件編號（例如 CASE-012）、辭典代號，或「知識庫:節點ID」（例如 scenepress:abc123、generalpress:x、press-core:y）'),
+    props: {from: str('來源：節點 id，或單獨一筆紀錄的 id'), to: strList('目標清單。可填節點 id、紀錄 id、案件編號（例如 CASE-012）、辭典代號，或「知識庫:節點ID」（例如 team-wiki:abc123）'),
       relation: str('關聯類型，例如 相關、所屬案件、依據、定義、取代、來源'), note: str('選填的說明'),
       stale: {type: 'boolean', description: '設為 true 表示來源已不是最新資料；to 填取代它的新定義或新決策。這和案件的「廢案」不同'}, quote: str('只有其中一段過時時，貼上那一段原文（要和原文完全相同）'), author: AUTHOR},
     required: ['from', 'author'],
@@ -368,7 +368,7 @@ const TOOLS = [
       return `已建立關聯 ${id}：${db.nodes.has(from) ? '節點' : '紀錄'} ${from} → ${[...new Set(targets)].join('、') || '（未指定新定義）'}${stale ? '（已標為非最新資料）' : ''}。`
     }},
   {name: 'list_links', read: true, description: '查詢關聯。可查某個節點、某筆紀錄或某個案件的關聯（從它出發的，以及指向它的），或查指向某個外部知識庫的所有跨庫關聯。會帶出目標案件目前的狀態。',
-    props: {id: str('節點 id、紀錄 id、案件編號或辭典代號；不填列出全部'), library: str('只列指向這個外部知識庫的關聯，例如 scenepress；可加上「:節點ID」只查某一個外部節點'), stale_only: {type: 'boolean', description: '只列非最新標記'}},
+    props: {id: str('節點 id、紀錄 id、案件編號或辭典代號；不填列出全部'), library: str('只列指向這個外部知識庫的關聯，例如 team-wiki；可加上「:節點ID」只查某一個外部節點'), stale_only: {type: 'boolean', description: '只列非最新標記'}},
     async run(db, a) {
       let list = db.links
       if (a.id) {
@@ -390,7 +390,7 @@ const TOOLS = [
       const list = [...db.nodes.values()].filter(n => n.caseId && (!a.status || n.recordStatus === a.status)).sort((x, y) => x.caseId.localeCompare(y.caseId, undefined, {numeric: true}))
       return list.length ? list.map(n => `${n.caseId} | ${CASE_STATUS[n.recordStatus]} | ${n.title} | 節點 ${n.id} | ${linksTo(db, n.id).length} 處指向${n.summary ? ' | ' + n.summary : ''}`).join('\n') : '沒有符合的案件'
     }},
-  {name: 'list_terms', read: true, description: '查王國等級辭典：代號、所屬系列、現行定義、適用範圍、狀態、來源關聯數。同一代號有不只一個未停用的定義時會標示出來，由擁有者裁決。',
+  {name: 'list_terms', read: true, description: '查等級辭典：代號、所屬系列、現行定義、適用範圍、狀態、來源關聯數。同一代號有不只一個未停用的定義時會標示出來，由擁有者裁決。',
     props: {query: str('關鍵字（代號、系列、定義、適用範圍）；不填列出全部'), series: str('只列這個系列，例如 L')},
     async run(db, a) {
       const q = String(a.query || '').trim().toLowerCase(), series = String(a.series || '').trim().toLowerCase()

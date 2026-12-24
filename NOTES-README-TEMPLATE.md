@@ -193,7 +193,7 @@ title: "關聯：所屬案件"
 from: 20261210-0930-example-subtopic-gemini-first-test
 to:
   - "CASE-012"
-  - "scenepress:scene-42"
+  - "team-wiki:page-42"
 relation: "所屬案件"
 author: claude
 supersedes: []
@@ -205,11 +205,11 @@ tags: []
 - `from` 是來源：節點 id，或**單獨一筆紀錄**的 id。省略時來源就是 `target_node_id` 那個節點。
 - `target_node_id` 填來源所在的節點（來源是紀錄時，填那筆紀錄掛的節點）。
 - `to` 是目標清單，可以有好幾個。每一項可以是節點 id、紀錄 id、案件編號、辭典代號（只有一筆定義時），或別的知識庫的節點，寫成 `知識庫:節點ID`。
-- 目前用到的知識庫識別名：`scenepress`、`generalpress`、`press-core`。新的知識庫自己取一個小寫英數加連字號的名字即可。跨庫關聯只記「指向哪裡」，不複製對方的內容。
+- 知識庫識別名自己取，用小寫英數加連字號（例如 `team-wiki`），同一個知識庫每次都用同一個名字。跨庫關聯只記「指向哪裡」，不複製對方的內容。
 - `relation` 是關聯類型，自由填寫，例如 相關、所屬案件、依據、定義、取代、來源。
 - 網站會在來源處顯示目標；目標是案件時，顯示的是案件**當下**的狀態，所以關聯裡不要寫狀態。
 - 標為非最新資料：加一行 `stale: true`，`to` 填取代它的新定義或新決策（還沒有就留空清單 `to: []`）。只有其中一段過時時，再加一行 `quote: "那一段原文"`，文字要和原文完全相同，網站會把那一段標出來。原文一律不改。
-- 要查某個案件被哪些地方指向：關聯裡存的可能是案件編號，也可能是案件節點的 id，兩個都要找，例如 `grep -l -e "CASE-012" -e "case-012" logs/*.md`。要查跨庫關聯：`grep -l "scenepress:" logs/*.md`。
+- 要查某個案件被哪些地方指向：關聯裡存的可能是案件編號，也可能是案件節點的 id，兩個都要找，例如 `grep -l -e "CASE-012" -e "case-012" logs/*.md`。要查跨庫關聯：`grep -l "team-wiki:" logs/*.md`。
 
 ### 等級辭典（節點加 `term`）
 
@@ -218,7 +218,7 @@ tags: []
 id: term-l3
 kind: topic
 parents:
-  - kingdom-dictionary
+  - level-dictionary
 title: "代號的名稱"
 status: exploring
 term: "L3"
@@ -231,7 +231,7 @@ tags: []
 補充說明。
 ```
 
-- 掛在 `kingdom-dictionary`（王國等級辭典）底下。`term` 是代號，`series` 是所屬系列，`scope` 是適用範圍，`summary` 是現行定義。
+- 掛在 `level-dictionary`（辭典根節點）底下。還沒有這個節點時，由擁有者在網站上新增第一個代號時建立，或自己先建一個同 id 的根節點；網站的辭典頁標題會用這個根節點的標題。`term` 是代號，`series` 是所屬系列，`scope` 是適用範圍，`summary` 是現行定義。
 - 來源用 `type: link` 附上：`from` 填這個辭典節點，`to` 填出處的節點或紀錄，`relation` 寫「來源」。
 - 同一個代號查到不同定義時，各建一筆節點（id 不同、`term` 相同）並各自附來源。網站會把它們並列，由擁有者裁決哪一個現行、哪一個停用。
 - 狀態和案件一樣由擁有者的裁決決定：`current` 現行、`pending` 待裁決、`retired` 停用。
