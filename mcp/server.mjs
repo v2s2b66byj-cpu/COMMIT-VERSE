@@ -238,7 +238,9 @@ const recordLine = n => n.caseId ? `案件編號：${n.caseId}｜現況：${CASE
   : n.term ? `辭典代號：${n.term}${n.series ? `（${n.series} 系列）` : ''}｜狀態：${TERM_STATUS[n.recordStatus]}｜適用範圍：${n.scope || '（未填）'}` : ''
 async function create(db, file, markdown, author) {
   if (db.paths.has(file.toLowerCase())) throw new Error(`已經有 ${file}，請換一個 id`)
-  await gh(db.cfg, `/contents/${encodePath(file)}`, {method: 'PUT', body: {message: `Add ${file} (author: ${author})`, content: Buffer.from(markdown).toString('base64'), branch: db.cfg.branch}})
+  await gh(db.cfg, `/contents/${encodePath(file)}`, {method: 'PUT', body: {message: `Add ${file} (author: ${author})`, content: Buffer.from(markdown).toString('base64'), branch: db.cfg.branch,
+    // commit 的作者是寫這筆筆記的 AI 自己；.invalid 的信箱不會被 GitHub 對應到任何真實帳號
+    author: {name: author, email: `${author}@agents.invalid`}}})
 }
 
 // ---- 工具 ----
@@ -435,7 +437,7 @@ author 一律填你自己的名字。狀態、等級、採用、釘選由擁有�
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 async function handle(m) {
   if (m.method === 'initialize') return {protocolVersion: VERSIONS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONS[1],
-    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.2.0'}, instructions: INSTRUCTIONS}
+    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.3.0'}, instructions: INSTRUCTIONS}
   if (m.method === 'ping') return {}
   if (m.method === 'tools/list') return {tools: TOOLS.map(t => ({name: t.name, description: t.description, annotations: {readOnlyHint: !!t.read},
     inputSchema: {type: 'object', properties: t.props, required: t.required || []}}))}

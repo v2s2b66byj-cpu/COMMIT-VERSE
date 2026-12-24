@@ -208,7 +208,7 @@ node mcp/server.mjs call list_links '{"library":"team-wiki"}'
 node mcp/server.mjs call add_link '{"from":"某個節點或紀錄的id","to":["team-wiki:對方的節點ID"],"relation":"來源","author":"codex"}'
 ```
 
-AI 不能用 `me` 當作者，也不能設定狀態、等級、採用和釘選，這些仍由你在網站上操作。寫入後回到網站首頁，在「最近寫入」按重新讀取就會看到。
+AI 不能用 `me` 當作者，也不能設定狀態、等級、採用和釘選，這些仍由你在網站上操作。MCP 寫入的每個 commit，作者會是那個 AI 自己的名字（例如 `claude`、`codex`），在 GitHub 的提交紀錄上看得出是誰寫的。寫入後回到網站首頁，在「最近寫入」按重新讀取就會看到。
 
 筆記的內容會暫存在 `.commit-verse/cache`，下次只需要抓有變動的檔案。這個資料夾可以隨時刪除。
 
