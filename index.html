@@ -6452,8 +6452,9 @@
     // One row per definition in use, under its category. The categories are data, not code: they live in the notes repo as
     // dictionary/categories.json, { format: "commit-verse-dictionary-categories", categories: [{ name, groups: [{ name, series: ["…"] }] }] },
     // and sort definitions by their series. A series that is not listed is shown as not sorted yet; codes still without a definition
-    // form a category of their own. "not_defined": [{ term, reason, ids: [] }] lists the words that need no definition here, because
-    // they already mean something outside; ids names the dictionary entries that belong to such a word, if there are any.
+    // form a category of their own. "not_defined": [{ term, group, reason, ids: [] }] lists the words that are not one of the owner's own
+    // codes, for instance because they already mean something outside; ids names the dictionary entries that belong to such a word, if there
+    // are any. Without a reason, what the first of those entries says in the dictionary is the reason.
     const DICT_UNSORTED = "還沒分類";
     const DICT_BLANK = "還沒有定義";
     const DICT_OUTSIDE = "不定義";
@@ -6465,7 +6466,7 @@
       try { doc = JSON.parse(text); } catch { throw new Error("這不是有效的 JSON 檔"); }
       if (!doc || doc.format !== "commit-verse-dictionary-categories" || !Array.isArray(doc.categories)) throw new Error("這不是辭典分類檔（format 要是 commit-verse-dictionary-categories）");
       const outside = (Array.isArray(doc.not_defined) ? doc.not_defined : []).slice(0, 500).map((x, i) => ({
-        id: `not-defined-${i}`, term: cleanShort(x && x.term, 60), summary: cleanShort(x && x.reason, 300), ids: (x && Array.isArray(x.ids) ? x.ids : []).map(String)
+        id: `not-defined-${i}`, term: cleanShort(x && x.term, 60), group: cleanShort(x && x.group, 60) || "不另外定義", summary: cleanShort(x && x.reason, 300), ids: (x && Array.isArray(x.ids) ? x.ids : []).map(String)
       })).filter((x) => x.term);
       const list = doc.categories.slice(0, 100).map((c) => ({
         name: cleanShort(c && c.name, 40),
@@ -6515,7 +6516,7 @@
         const at = own(place, seriesKey(n.series));
         if (at) out[at[0]].groups[at[1]].rows.push(n); else unsorted.push(n);
       });
-      out.push(bySeries(list.length ? DICT_UNSORTED : "全部代號", unsorted), { name: DICT_OUTSIDE, groups: [{ name: "本來就有的詞，這裡不另外定義", rows: outside.slice(), fixed: true }] }, { name: DICT_BLANK, groups: [{ name: "只查到用在哪裡，還沒寫意思", rows: blank }] });
+      out.push(bySeries(list.length ? DICT_UNSORTED : "全部代號", unsorted), { name: DICT_OUTSIDE, groups: [...new Set(outside.map((x) => x.group))].map((name) => ({ name, rows: outside.filter((x) => x.group === name), fixed: true })) }, { name: DICT_BLANK, groups: [{ name: "只查到用在哪裡，還沒寫意思", rows: blank }] });
       out.forEach((c) => {
         c.groups = c.groups.filter((x) => x.rows.length);
         c.groups.filter((x) => !x.fixed).forEach((x) => x.rows.sort((a, b) => termName(a, g).localeCompare(termName(b, g), undefined, { numeric: true })));
@@ -6525,12 +6526,14 @@
     }
     // The body of a code without a definition says where it was seen; the lead-in only repeats that there is no definition.
     const whereUsed = (n) => (plainWord(n.body).split("\n").map((x) => x.trim()).filter(Boolean)[0] || "").replace(/^[^：。]{0,12}沒有(寫)?定義[：。](用在哪裡：)?/, "") || "只查到代號";
+    const outsideDefs = (x, g) => x.ids.map((id) => own(g.nodeMap, id)).filter(Boolean);
+    const outsideReason = (x, g) => x.summary || plainWord((outsideDefs(x, g)[0] || {}).summary);
     function outsideRow(x, g) {
-      const defs = x.ids.map((id) => own(g.nodeMap, id)).filter(Boolean);
+      const defs = outsideDefs(x, g);
       return `
         <tr data-outside-row="${escapeHtml(x.term)}">
           <th scope="row" class="dict-code font-mono text-xs font-semibold text-slate-100">${escapeHtml(x.term)}</th>
-          <td class="text-xs leading-relaxed text-slate-300">${escapeHtml(x.summary || "（沒有寫理由）")}
+          <td class="text-xs leading-relaxed text-slate-300">${escapeHtml(outsideReason(x, g) || "（沒有寫理由）")}
             ${defs.map((n) => `<button type="button" data-link-open="${escapeHtml(n.id)}" class="block text-[11px] text-cyan-300">看辭典裡的紀錄</button>`).join("")}</td>
           <td class="dict-scope"></td>
         </tr>`;
@@ -6573,7 +6576,7 @@
       const outside = dictOutside();
       const every = dictTable(live, outside, g);
       const chosen = every.some((c) => c.name === state.dictCategory) ? state.dictCategory : "";
-      const found = q ? dictTable(live.filter(hit), outside.filter((x) => `${x.term} ${x.summary}`.toLowerCase().includes(q)), g) : every;
+      const found = q ? dictTable(live.filter(hit), outside.filter((x) => `${x.term} ${x.group} ${outsideReason(x, g)}`.toLowerCase().includes(q)), g) : every;
       const shown = found.filter((c) => !chosen || c.name === chosen);
       const elsewhere = chosen && q ? found.filter((c) => c.name !== chosen).reduce((sum, c) => sum + c.count, 0) : 0;
       const count = (name) => (found.find((c) => c.name === name) || { count: 0 }).count;
