@@ -6064,7 +6064,7 @@
           ${n.def_basis ? `<p class="text-[10px] text-slate-500 leading-relaxed break-words">${escapeHtml(n.def_basis)}</p>` : ""}
           ${(n.sources || []).length ? `<div class="flex flex-wrap gap-1.5">${n.sources.slice(0, 2).map((t) => linkTargetChip(t, g)).join("")}${n.sources.length > 2 ? `<button type="button" data-link-open="${escapeHtml(n.id)}" class="text-[11px] text-slate-500 hover:text-slate-300">還有 ${n.sources.length - 2} 個出處</button>` : ""}</div>` : ""}
           ${newer.length ? `<div class="flex flex-wrap items-center gap-1.5"><span class="text-[10px] px-1.5 py-0.5 rounded border ${STALE_CLS}">非最新，改看</span>${newer.map((t) => linkTargetChip(t, g)).join("")}</div>` : ""}
-          ${settled ? "" : suggestChip(n, g)}
+          ${settled || !n.suggest ? "" : `<div>${suggestChip(n, g)}</div>`}
           <div class="flex gap-1.5 pt-1">
             ${settled && status === "current" && group.live.length === 1 ? "" : `
               <button type="button" data-pick-only="${escapeHtml(n.id)}" class="flex-1 text-xs font-semibold py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition">只用這個</button>`}
@@ -6088,7 +6088,7 @@
           </button>
           ${isOpen ? `
             <div class="def-open space-y-3">
-              ${group.open && group.note ? `<p data-group-note class="text-[11px] leading-relaxed rounded-xl border px-3 py-2 ${SUGGEST_CLS}">建議：${escapeHtml(group.note)}</p>` : ""}
+              ${group.open && group.note ? `<p data-group-note class="text-[11px] leading-relaxed rounded-xl border px-3 py-2 ${SUGGEST_CLS}">${group.defs.some((n) => n.suggest !== "ask") ? "建議" : "說明"}：${escapeHtml(group.note)}</p>` : ""}
               <div class="def-grid">${group.defs.map((n) => definitionCard(n, group, g)).join("")}</div>
               <div class="flex flex-wrap gap-1.5">
                 ${group.open && group.defs.some((n) => n.suggest === "keep") ? `<button type="button" data-decide="${escapeHtml(group.key)}" data-decide-mode="suggest" class="text-xs font-semibold px-3 py-2 rounded-xl border ${SUGGEST_CLS} hover:bg-slate-800 transition">照建議填好，再確認</button>` : ""}
@@ -6225,7 +6225,7 @@
           sel.innerHTML = options.map(([v, t]) => `<option value="${escapeHtml(v)}">${escapeHtml(t)}</option>`).join("");
           const has = (v) => options.some((o) => o[0] === v);
           const near = kept.find((k) => k.series === n.series) || kept.find((k) => n.def_lib && k.def_lib === n.def_lib);
-          const wanted = sel.dataset.touched && has(old) ? old : has(n.suggest_to) ? n.suggest_to : near ? near.id : options[0][0];
+          const wanted = sel.dataset.touched && has(old) ? old : has(n.suggest_to) ? n.suggest_to : near ? near.id : total > 1 ? "all" : options[0][0];
           sel.value = wanted;
         });
         document.getElementById("record-submit").textContent = `定案：留 ${total} 個，停用 ${group.defs.length - kept.length} 個`;
