@@ -5977,7 +5977,7 @@
       model.nodes.forEach((n) => {
         const prev = old[n.id];
         if (prev) { n.x = prev.x; n.y = prev.y; } else { n.x = NaN; n.y = NaN; fresh += 1; }
-        n.vx = 0; n.vy = 0;
+        n.vx = 0; n.vy = 0; n.ox = 0; n.oy = 0;
         n.r = 4 + Math.min(9, Math.sqrt(n.deg) * 1.8) + (n.root ? 2 : 0);
         byId[n.id] = n;
         near[n.id] = new Set();
@@ -6001,7 +6001,9 @@
       graphSim.byId = byId;
       graphSim.near = near;
       graphSim.still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      graphSim.animated = !graphSim.still && model.nodes.some((n) => n.rarity && n.rarity !== "rare");
+      // The whole picture floats a little, unless the device asks for less motion or there are too many dots to redraw all the time.
+      graphSim.drift = !graphSim.still && model.nodes.length <= 1500;
+      graphSim.animated = graphSim.drift || (!graphSim.still && model.nodes.some((n) => n.rarity && n.rarity !== "rare"));
       if (graphSim.selected && !byId[graphSim.selected]) graphSim.selected = null;
       if (fresh) {
         graphSim.alpha = first ? 1 : Math.max(graphSim.alpha, 0.4);
@@ -6068,7 +6070,7 @@
       let best = null;
       let bestD = Infinity;
       graphSim.nodes.forEach((n) => {
-        const d = Math.hypot(n.x - p.x, n.y - p.y) - n.r;
+        const d = Math.hypot(n.x + (n.ox || 0) - p.x, n.y + (n.oy || 0) - p.y) - n.r;
         if (d < slack && d < bestD) { best = n; bestD = d; }
       });
       return best;
@@ -6084,16 +6086,18 @@
     function graphDrawAura(ctx, n, k, t, strength) {
       const m = GRAPH_RARITY[n.rarity];
       const R = Math.max(n.r, 2.6 / k);
+      const x = n.x + n.ox;
+      const y = n.y + n.oy;
       const phase = graphSeed(n.id)[0] * 6.283;
       const beat = graphSim.still || m.tier < 2 ? 0.6 : 0.5 + 0.5 * Math.sin(t / (m.tier === 4 ? 340 : m.tier === 3 ? 480 : 620) + phase);
       const reach = R * (1.9 + m.tier * 0.45) + (3 + m.tier * 2.5) / k;
-      const glow = ctx.createRadialGradient(n.x, n.y, R * 0.6, n.x, n.y, reach);
+      const glow = ctx.createRadialGradient(x, y, R * 0.6, x, y, reach);
       glow.addColorStop(0, `rgba(${m.rgb},${(0.3 + m.tier * 0.06 + beat * 0.22) * strength})`);
       glow.addColorStop(1, `rgba(${m.rgb},0)`);
       ctx.globalAlpha = 1;
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(n.x, n.y, reach, 0, 6.2832);
+      ctx.arc(x, y, reach, 0, 6.2832);
       ctx.fill();
       ctx.strokeStyle = `rgba(${m.rgb},${0.9 * strength})`;
       ctx.lineWidth = 1.4 / k;
@@ -6102,7 +6106,7 @@
         ctx.lineDashOffset = graphSim.still ? 0 : -(t / (m.tier === 4 ? 45 : 70)) / k;
       }
       ctx.beginPath();
-      ctx.arc(n.x, n.y, R + (m.tier >= 3 ? 4.5 : 2.5) / k, 0, 6.2832);
+      ctx.arc(x, y, R + (m.tier >= 3 ? 4.5 : 2.5) / k, 0, 6.2832);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.lineDashOffset = 0;
@@ -6111,13 +6115,13 @@
       ctx.strokeStyle = `rgba(${m.rgb},${(1 - wave) * 0.7 * strength})`;
       ctx.lineWidth = 1.2 / k;
       ctx.beginPath();
-      ctx.arc(n.x, n.y, R + 4 / k + wave * (reach - R), 0, 6.2832);
+      ctx.arc(x, y, R + 4 / k + wave * (reach - R), 0, 6.2832);
       ctx.stroke();
       ctx.fillStyle = `rgba(253,224,71,${0.95 * strength})`;
       for (let i = 0; i < 3; i++) { // three sparks in orbit
         const a = t / 520 + phase + i * 2.0944;
         ctx.beginPath();
-        ctx.arc(n.x + Math.cos(a) * (R + 8 / k), n.y + Math.sin(a) * (R + 8 / k), 1.5 / k, 0, 6.2832);
+        ctx.arc(x + Math.cos(a) * (R + 8 / k), y + Math.sin(a) * (R + 8 / k), 1.5 / k, 0, 6.2832);
         ctx.fill();
       }
     }
@@ -6134,6 +6138,16 @@
       const sel = s.selected ? s.byId[s.selected] : null;
       const lit = (id) => !sel || id === sel.id || s.near[sel.id].has(id);
       const matched = (id) => !s.match || s.match.has(id);
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      // A slow float: each dot sways on its own, on top of a wide wave that moves neighbours together.
+      // It only changes where things are drawn; the layout itself stays where it settled.
+      const amp = s.drift ? Math.min(9, 3.2 / k) : 0;
+      s.nodes.forEach((n) => {
+        if (!amp || n.held) { n.ox = 0; n.oy = 0; return; }
+        const seed = n.seed || (n.seed = graphSeed(n.id));
+        n.ox = amp * (0.55 * Math.sin(now / (2600 + seed[0] * 1800) + seed[0] * 6.283) + 0.45 * Math.sin(now / 5200 + n.y / 170));
+        n.oy = amp * (0.55 * Math.cos(now / (3100 + seed[1] * 1700) + seed[1] * 6.283) + 0.45 * Math.cos(now / 6100 + n.x / 190));
+      });
       s.edges.forEach((e) => {
         const a = s.byId[e.s];
         const b = s.byId[e.t];
@@ -6143,25 +6157,24 @@
         ctx.lineWidth = (on && sel ? 1.6 : 1) / k;
         ctx.setLineDash(e.type === "tree" ? [] : [5 / k, 4 / k]);
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        ctx.moveTo(a.x + a.ox, a.y + a.oy);
+        ctx.lineTo(b.x + b.ox, b.y + b.oy);
         ctx.stroke();
       });
       ctx.setLineDash([]);
-      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
       s.nodes.forEach((n) => { if (n.rarity) graphDrawAura(ctx, n, k, now, lit(n.id) && matched(n.id) ? 1 : 0.22); });
       s.nodes.forEach((n) => {
         const on = lit(n.id) && matched(n.id);
         ctx.globalAlpha = on ? 1 : 0.18;
         ctx.fillStyle = GRAPH_COLORS[n.kind];
         ctx.beginPath();
-        ctx.arc(n.x, n.y, Math.max(n.r, 2.6 / k), 0, 6.2832); // zoomed far out, a dot still stays big enough to see
+        ctx.arc(n.x + n.ox, n.y + n.oy, Math.max(n.r, 2.6 / k), 0, 6.2832); // zoomed far out, a dot still stays big enough to see
         ctx.fill();
         if (sel && n.id === sel.id) {
           ctx.lineWidth = 2 / k;
           ctx.strokeStyle = "#f8fafc";
           ctx.beginPath();
-          ctx.arc(n.x, n.y, n.r + 3 / k, 0, 6.2832);
+          ctx.arc(n.x + n.ox, n.y + n.oy, n.r + 3 / k, 0, 6.2832);
           ctx.stroke();
         }
       });
@@ -6189,9 +6202,9 @@
         ctx.globalAlpha = sel && n.id !== sel.id ? 0.85 : 1;
         ctx.lineWidth = 3 / k;
         ctx.strokeStyle = "#020617";
-        ctx.strokeText(text, cx, n.y + n.r + 3 / k);
+        ctx.strokeText(text, cx + n.ox, n.y + n.oy + n.r + 3 / k);
         ctx.fillStyle = tierOf(n) >= 2 ? `rgb(${GRAPH_RARITY[n.rarity].rgb})` : n.root || (sel && n.id === sel.id) ? "#f1f5f9" : "#cbd5e1";
-        ctx.fillText(text, cx, n.y + n.r + 3 / k);
+        ctx.fillText(text, cx + n.ox, n.y + n.oy + n.r + 3 / k);
       });
       ctx.globalAlpha = 1;
     }
