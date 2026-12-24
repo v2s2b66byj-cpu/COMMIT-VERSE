@@ -75,6 +75,17 @@
     .def-grid > div > :last-child { margin-top: auto; }
     .def-open { padding: 0 .75rem .75rem; }
     .def-row { content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
+    /* The one table: code on the left, definition right next to it; scope gets its own column when there is room. */
+    .dict-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+    .dict-table th, .dict-table td { vertical-align: top; padding: .5rem .75rem; overflow-wrap: anywhere; }
+    .dict-table tr + tr > * { border-top: 1px solid rgb(30 41 59); }
+    .dict-table .dict-code { width: 34%; padding-right: 0; }
+    .dict-table .dict-scope { display: none; }
+    .dict-table [data-table-row] { cursor: pointer; }
+    @media (min-width: 48rem) {
+      .dict-table .dict-code { width: 12rem; }
+      .dict-table .dict-scope { display: table-cell; width: 30%; }
+    }
     @media (prefers-reduced-motion: reduce) { .rfx::before, .rfx::after { animation: none !important; } }
   </style>
 </head>
@@ -586,7 +597,11 @@
       caseQuery: "",
       caseFilter: "",
       dictQuery: "",
-      dictFilter: "",      // "" = what is left to decide, or everything when nothing is; todo | done | undefined | all
+      dictFilter: "",      // "" = what is left to decide, or the table when nothing is; table | todo | done | all
+      dictCategory: "",    // the category the table is narrowed to, "" = all of them
+      dictRow: "",         // the row of the table that is unfolded
+      dictCategoryFile: null, // dictionary/categories.json in the notes repo: { path, sha }
+      dictCategories: null,   // the same once read: { sha, list: [{ name, groups: [{ name, series: [] }] }] } or { sha, error }
       dictOpen: "",        // the code whose definitions are shown side by side
       dictBusy: false,
       dictMarkSources: true,
@@ -1122,6 +1137,9 @@
           .filter((e) => e.type === "blob" && /^(nodes|logs)\/[^/]+\.md$/.test(e.path))
           .map((e) => ({ path: e.path, sha: e.sha }));
         state.importFiles = (tree.tree || []).filter((e) => e.type === "blob" && /^imports\/[^/]+\.json$/.test(e.path)).map((e) => ({ path: e.path, sha: String(e.sha) }));
+        const categoryEntry = (tree.tree || []).find((e) => e.type === "blob" && e.path === DICT_CATEGORIES_PATH);
+        state.dictCategoryFile = categoryEntry ? { path: categoryEntry.path, sha: String(categoryEntry.sha) } : null;
+        await repoCache.put("meta", `dictcat:${ns}`, categoryEntry ? String(categoryEntry.sha) : "");
         const skillEntry = (tree.tree || []).find((e) => e.type === "blob" && e.path === SKILL_PATH);
         skillSha = skillEntry ? String(skillEntry.sha) : "";
         await repoCache.put("meta", `skill:${ns}`, skillSha);
@@ -1149,6 +1167,8 @@
         listing = await repoCache.get("meta", `tree:${ns}`);
         if (!listing) throw err;
         skillSha = (await repoCache.get("meta", `skill:${ns}`)) || "";
+        const categorySha = await repoCache.get("meta", `dictcat:${ns}`);
+        state.dictCategoryFile = categorySha ? { path: DICT_CATEGORIES_PATH, sha: categorySha } : null;
         offline = true;
       }
       let skillLoaded = "";
@@ -1365,6 +1385,8 @@
       state.recentWrites = loadJsonStorage(STORAGE_KEYS.recentWrites, []);
       resetRecentState();
       state.staticData = { nodes: [], logs: [] };
+      state.dictCategoryFile = null;
+      state.dictCategories = null;
       state.skill = { text: "", sha: "" };
       state.repoInfo = null;
       state.repoProblems = {};
@@ -5005,6 +5027,7 @@
     };
     const CASE_REGISTRY_ID = "case-registry";
     const DICT_ROOT_ID = "level-dictionary";
+    const DICT_CATEGORIES_PATH = "dictionary/categories.json";
     const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
     const LIB_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
     const STALE_CLS = "border-orange-400/50 bg-orange-500/15 text-orange-200";
@@ -6423,6 +6446,137 @@
         </div>`;
     }
 
+    // ---------------------------------------------------------------- dictionary: the table to look things up in
+    // One row per definition in use, under its category. The categories are data, not code: they live in the notes repo as
+    // dictionary/categories.json, { format: "commit-verse-dictionary-categories", categories: [{ name, groups: [{ name, series: ["…"] }] }] },
+    // and sort definitions by their series. A series that is not listed is shown as not sorted yet; codes without a definition always
+    // form a category of their own.
+    const DICT_UNSORTED = "還沒分類";
+    const DICT_BLANK = "沒有定義";
+    // "\\_" is how some notes escape an underscore; it is the same word
+    const plainWord = (s) => String(s || "").replace(/\\+_/g, "_");
+    const seriesKey = (s) => plainWord(s).trim().toLowerCase();
+    function readCategories(text) {
+      let doc;
+      try { doc = JSON.parse(text); } catch { throw new Error("這不是有效的 JSON 檔"); }
+      if (!doc || doc.format !== "commit-verse-dictionary-categories" || !Array.isArray(doc.categories)) throw new Error("這不是辭典分類檔（format 要是 commit-verse-dictionary-categories）");
+      return doc.categories.slice(0, 100).map((c) => ({
+        name: cleanShort(c && c.name, 40),
+        groups: (c && Array.isArray(c.groups) ? c.groups : []).map((x) => ({ name: cleanShort(x && x.name, 60), series: (x && Array.isArray(x.series) ? x.series : []).map(seriesKey) }))
+      })).filter((c) => c.name && c.groups.length);
+    }
+    async function loadDictCategories() {
+      const f = state.dictCategoryFile;
+      if (!f) { state.dictCategories = null; return; }
+      if (state.dictCategories && state.dictCategories.sha === f.sha) return;
+      const before = state.dictCategories && state.dictCategories.list;
+      state.dictCategories = { sha: f.sha, list: before || null };
+      let next;
+      try {
+        let text = await repoCache.get("blobs", f.sha);
+        if (text === undefined) {
+          text = base64ToUtf8((await ghRequest(`/git/blobs/${f.sha}`)).content);
+          await repoCache.put("blobs", f.sha, text);
+        }
+        next = { sha: f.sha, list: readCategories(text) };
+      } catch (err) {
+        next = { sha: f.sha, list: before || null, error: err.message };
+      }
+      if (!state.dictCategoryFile || state.dictCategoryFile.sha !== f.sha) return;
+      state.dictCategories = next;
+      if (state.tab === "dict" && !state.currentNodeId) render();
+    }
+    // [{ name, rows, groups: [{ name, rows }] }], in the order of the file. Without a file every series is its own group.
+    function dictTable(rows, g) {
+      const list = (state.dictCategories && state.dictCategories.list) || [];
+      const place = {};
+      list.forEach((c, i) => c.groups.forEach((x, j) => x.series.forEach((s) => { if (!own(place, s)) place[s] = [i, j]; })));
+      const out = list.map((c) => ({ name: c.name, groups: c.groups.map((x) => ({ name: x.name, rows: [] })) }));
+      const bySeries = (name, items) => {
+        const m = Object.create(null);
+        items.forEach((n) => { const s = plainWord(n.series) || "沒有系列"; (m[s] = m[s] || []).push(n); });
+        return { name, groups: Object.keys(m).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((s) => ({ name: s, rows: m[s] })) };
+      };
+      const unsorted = [];
+      const blank = [];
+      rows.forEach((n) => {
+        if (isUndefinedTerm(n)) { blank.push(n); return; }
+        const at = own(place, seriesKey(n.series));
+        if (at) out[at[0]].groups[at[1]].rows.push(n); else unsorted.push(n);
+      });
+      out.push(bySeries(list.length ? DICT_UNSORTED : "全部代號", unsorted), { name: DICT_BLANK, groups: [{ name: "只查到用在哪裡，還沒寫意思", rows: blank }] });
+      out.forEach((c) => {
+        c.groups = c.groups.filter((x) => x.rows.length);
+        c.groups.forEach((x) => x.rows.sort((a, b) => termName(a, g).localeCompare(termName(b, g), undefined, { numeric: true })));
+        c.count = c.groups.reduce((sum, x) => sum + x.rows.length, 0);
+      });
+      return out.filter((c) => c.count);
+    }
+    // The body of a code without a definition says where it was seen; the lead-in only repeats that there is no definition.
+    const whereUsed = (n) => (plainWord(n.body).split("\n").map((x) => x.trim()).filter(Boolean)[0] || "").replace(/^[^：。]{0,12}沒有(寫)?定義[：。](用在哪裡：)?/, "") || "只查到代號";
+    function dictTableRow(n, g, blank) {
+      const isOpen = state.dictRow === n.id;
+      const name = plainWord(termName(n, g));
+      const title = plainWord(n.title);
+      const shownTitle = title && title !== n.term && title !== name ? title : "";
+      const rivals = termGroup(n.term, g);
+      const text = plainWord(n.summary);
+      const detail = (label, value) => (value ? `<div class="break-words"><span class="text-slate-500">${label}：</span>${escapeHtml(value)}</div>` : "");
+      return `
+        <tr data-table-row="${escapeHtml(n.id)}" ${isOpen ? `class="bg-slate-800/60"` : ""}>
+          <th scope="row" class="dict-code font-mono text-xs font-semibold text-slate-100">
+            <button type="button" data-table-toggle="${escapeHtml(n.id)}" aria-expanded="${isOpen}" class="text-left">${escapeHtml(name)}</button>
+          </th>
+          <td class="text-xs leading-relaxed">
+            ${shownTitle ? `<div class="font-semibold text-slate-100">${escapeHtml(shownTitle)}</div>` : ""}
+            <div class="${blank ? "text-slate-400" : "text-slate-300"}">${blank ? escapeHtml(whereUsed(n)) : escapeHtml(text)}</div>
+            ${rivals.open ? `<button type="button" data-show-group="${escapeHtml(n.term)}" class="text-[10px] px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 text-amber-200">同代號有 ${rivals.live.length} 個定義，去選</button>` : ""}
+            ${isOpen ? `
+              <div class="pt-2 space-y-1.5 text-[11px] text-slate-400 leading-relaxed" data-table-detail>
+                ${n.term !== name ? detail("原本的代號", plainWord(n.term)) : ""}
+                ${detail("系列", plainWord(n.series))}
+                ${detail("適用範圍", plainWord(n.scope))}
+                ${detail("出處", termOriginText(n))}
+                <div class="flex flex-wrap gap-1.5 pt-1">
+                  <button type="button" data-link-open="${escapeHtml(n.id)}" class="text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 transition">打開這筆</button>
+                  ${blank ? `<button type="button" data-dict-edit="${escapeHtml(n.id)}" class="text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 transition">寫定義</button>` : ""}
+                  ${rivals.contested && !rivals.open ? `<button type="button" data-show-group="${escapeHtml(n.term)}" class="text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 transition">看停用的定義</button>` : ""}
+                </div>
+              </div>` : ""}
+          </td>
+          <td class="dict-scope text-[11px] text-slate-400 leading-relaxed">${escapeHtml(plainWord(n.scope))}</td>
+        </tr>`;
+    }
+    function renderDictTable(live, q, g) {
+      const hit = (n) => !q || `${n.term} ${termLabelOf(n, g)} ${n.series || ""} ${n.title} ${n.summary || ""} ${n.scope || ""} ${n.body || ""}`.toLowerCase().includes(q);
+      const every = dictTable(live, g);
+      const chosen = every.some((c) => c.name === state.dictCategory) ? state.dictCategory : "";
+      const found = q ? dictTable(live.filter(hit), g) : every;
+      const shown = found.filter((c) => !chosen || c.name === chosen);
+      const elsewhere = chosen && q ? found.filter((c) => c.name !== chosen).reduce((sum, c) => sum + c.count, 0) : 0;
+      const count = (name) => (found.find((c) => c.name === name) || { count: 0 }).count;
+      const chip = (name, label, n) => `
+        <button type="button" data-dict-category="${escapeHtml(name)}" aria-pressed="${chosen === name}" class="text-[11px] px-2.5 py-1.5 rounded-lg border transition ${chosen === name ? "bg-slate-800 border-slate-600 text-slate-100" : name === DICT_BLANK ? "border-rose-400/40 text-rose-300" : n ? "border-slate-700 text-slate-300" : "border-slate-800 text-slate-500"}">${escapeHtml(label)} ${n}</button>`;
+      const gone = Object.keys(g.termsByCode).map((k) => termGroup(k, g)).filter((x) => x.defs.length && !x.live.length);
+      return `
+        ${state.dictCategories && state.dictCategories.error ? `<p class="text-[11px] text-rose-300 px-1">${escapeHtml(DICT_CATEGORIES_PATH)} 讀不進來：${escapeHtml(state.dictCategories.error)}</p>` : ""}
+        ${every.length > 1 ? `<div id="dict-categories" class="flex flex-wrap gap-1.5">${chip("", "全部", found.reduce((sum, c) => sum + c.count, 0))}${every.map((c) => chip(c.name, c.name, count(c.name))).join("")}</div>` : ""}
+        ${shown.map((c) => `
+          <section data-table-category="${escapeHtml(c.name)}" class="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+            <h3 class="px-3 py-2 text-sm font-semibold ${c.name === DICT_BLANK ? "text-rose-300" : "text-slate-100"} bg-slate-800">${escapeHtml(c.name)}<span class="text-[11px] text-slate-400"> ${c.count}</span></h3>
+            <table class="dict-table">
+              ${c.groups.map((x) => `
+                <tbody>
+                  <tr><th colspan="3" scope="rowgroup" class="text-[11px] font-semibold text-cyan-300">${escapeHtml(x.name)}</th></tr>
+                  ${x.rows.map((n) => dictTableRow(n, g, c.name === DICT_BLANK)).join("")}
+                </tbody>`).join("")}
+            </table>
+          </section>`).join("")}
+        ${shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">${live.length ? "沒有符合的代號。" : "辭典還是空的。按右上的「新增代號」加第一筆，或用「匯入」一次帶進來。"}</p>`}
+        ${elsewhere ? `<button type="button" data-dict-category="" data-keep-query class="text-[11px] text-cyan-300 px-1">其他分類還有 ${elsewhere} 筆符合</button>` : ""}
+        ${gone.length && !q && !chosen ? `<p id="dict-gone" class="text-[11px] text-slate-500 px-1 leading-relaxed">全部定義都停用、所以沒列出來的代號：${gone.map((x) => `<button type="button" data-show-group="${escapeHtml(x.term)}" class="font-mono text-slate-300 underline">${escapeHtml(x.term)}</button>`).join("、")}</p>` : ""}`;
+    }
+
     // ---------------------------------------------------------------- dictionary: adding one code by hand
     function openTermModal() {
       state.recordCtx = { busy: false };
@@ -6485,17 +6639,18 @@
       const groups = termGroups(g);
       const open = groups.filter((x) => x.open);
       const done = groups.filter((x) => !x.open);
-      const blank = all.filter((n) => isUndefinedTerm(n) && termStatusOf(n, g) !== "retired" && !(g.termsByCode[n.term.toLowerCase()] || []).some((id) => !isUndefinedTerm(g.nodeMap[id])));
-      const filter = state.dictFilter || (open.length ? "todo" : "all");
+      const live = all.filter((n) => termStatusOf(n, g) !== "retired");
+      const filter = state.dictFilter || (open.length ? "todo" : "table");
+      const asTable = filter === "table";
       const byGroup = !q && (filter === "todo" || filter === "done");
       const shown = q ? all.filter((n) => `${n.term} ${termLabelOf(n, g)} ${n.series || ""} ${n.title} ${n.summary || ""} ${n.scope || ""} ${n.body || ""}`.toLowerCase().includes(q))
-        : filter === "undefined" ? blank : all;
+        : all;
       const bySeries = {};
-      if (!byGroup) shown.forEach((n) => { const s = n.series || "其他"; (bySeries[s] = bySeries[s] || []).push(n); });
+      if (!byGroup && !asTable) shown.forEach((n) => { const s = n.series || "其他"; (bySeries[s] = bySeries[s] || []).push(n); });
       const seriesNames = Object.keys(bySeries).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
       const openKeys = new Set(open.map((x) => x.key));
       const filterButton = (key, label, count) => `
-        <button type="button" data-dict-filter="${key}" class="text-[11px] px-2.5 py-1 rounded-lg border ${!q && filter === key ? "bg-slate-800 border-slate-600 text-slate-100" : "border-slate-800 text-slate-500"}">${label} ${count}</button>`;
+        <button type="button" data-dict-filter="${key}" class="text-[11px] px-2.5 py-1 rounded-lg border ${(!q || key === "table") && filter === key ? "bg-slate-800 border-slate-600 text-slate-100" : "border-slate-800 text-slate-500"}">${label} ${count}</button>`;
       const section = (label, list, extra) => (list.length ? `
         <div class="space-y-2">
           <div class="flex items-center gap-2 flex-wrap px-1"><h3 class="text-xs font-semibold text-slate-300">${label}（${list.length}）</h3>${extra || ""}</div>
@@ -6518,15 +6673,16 @@
               <span class="block font-semibold text-slate-100">有 ${found} 筆定義等著匯入</span>來自筆記 repo 的 ${escapeHtml(state.importDoc.path)}，按這裡先看內容。
             </button>` : ""}
           ${state.importDoc && state.importDoc.error ? `<p class="text-[11px] text-rose-300 px-1">${escapeHtml(state.importDoc.path)} 讀不進來：${escapeHtml(state.importDoc.error)}</p>` : ""}
-          ${groups.length && !q ? dictOverview(groups, g) : ""}
+          ${groups.length && !q && !asTable ? dictOverview(groups, g) : ""}
           <input id="dict-search" type="search" value="${escapeHtml(state.dictQuery)}" placeholder="搜尋代號、系列、定義、適用範圍" class="${FIELD_CLS}" />
           ${all.length ? `
             <div class="flex flex-wrap gap-1.5">
+              ${filterButton("table", "總表", live.length)}
               ${groups.length ? filterButton("todo", "要處理", open.length) + filterButton("done", "已定案", done.length) : ""}
-              ${blank.length ? filterButton("undefined", "沒有定義", blank.length) : ""}
-              ${filterButton("all", "全部", all.length)}
+              ${filterButton("all", "含停用", all.length)}
             </div>` : ""}
           <div id="dict-list" class="space-y-4">
+            ${asTable ? renderDictTable(live, q, g) : ""}
             ${byGroup && filter === "todo" ? `
               ${section("意思互相衝突", open.filter((x) => !x.onlyNames))}
               ${section("只是同號，加個名稱就能分開", open.filter((x) => x.onlyNames), open.filter((x) => x.onlyNames).length > 1 ? `<button type="button" id="btn-name-all" class="ml-auto text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${SUGGEST_CLS} hover:bg-slate-800 transition">照建議的名稱一次分開</button>` : "")}
@@ -6561,7 +6717,7 @@
                     </div>`;
                 }).join("")}
               </section>`).join("")}
-            ${byGroup || shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">${all.length ? "沒有符合的代號。" : "辭典還是空的。按右上的「新增代號」加第一筆，或用「匯入」一次帶進來。"}</p>`}
+            ${byGroup || asTable || shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">${all.length ? "沒有符合的代號。" : "辭典還是空的。按右上的「新增代號」加第一筆，或用「匯入」一次帶進來。"}</p>`}
           </div>
         </div>`;
     }
@@ -6625,6 +6781,11 @@
       on("#btn-import-ready", () => openImportModal(state.importDoc));
       on("#btn-name-all", openNameAllModal);
       on("[data-dict-filter]", (el) => { state.dictFilter = el.getAttribute("data-dict-filter"); state.dictQuery = ""; state.dictOpen = ""; render(); });
+      on("[data-dict-category]", (el) => { state.dictFilter = "table"; state.dictCategory = el.getAttribute("data-dict-category"); state.dictRow = ""; render(); });
+      on("[data-table-row]", (el) => {
+        if (String(window.getSelection ? window.getSelection() : "")) return; // selecting a definition to copy it is not a tap
+        const id = el.getAttribute("data-table-row"); state.dictRow = state.dictRow === id ? "" : id; render();
+      });
       on("[data-toggle-group]", (el) => { const k = el.getAttribute("data-toggle-group"); state.dictOpen = state.dictOpen === k ? "" : k; render(); scrollToGroup(k); });
       on("[data-jump-group]", (el) => showGroup(el.getAttribute("data-jump-group")));
       on("[data-show-group]", (el) => showGroup(el.getAttribute("data-show-group")));
@@ -6634,8 +6795,8 @@
       on("[data-reopen]", (el) => reopenGroup(el.getAttribute("data-reopen")));
       const markSources = document.querySelector("#app-view [data-mark-sources]");
       if (markSources) markSources.addEventListener("change", () => { state.dictMarkSources = markSources.checked; });
-      if (state.tab === "dict" && !state.currentNodeId && isGitHubConfigured()) loadImportFile();
-      document.querySelectorAll("[data-dict-edit]").forEach((btn) => btn.addEventListener("click", () => openReviseModal(btn.getAttribute("data-dict-edit"))));
+      if (state.tab === "dict" && !state.currentNodeId && isGitHubConfigured()) { loadImportFile(); loadDictCategories(); }
+      document.querySelectorAll("[data-dict-edit]").forEach((btn) => btn.addEventListener("click", (e) => { e.stopPropagation(); openReviseModal(btn.getAttribute("data-dict-edit")); }));
     }
 
     // =========================================================================

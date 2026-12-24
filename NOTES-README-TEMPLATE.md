@@ -279,6 +279,23 @@ suggest_note: "建議的理由，一兩句話"
 - 匯入檔裡的狀態、等級、釘選一律忽略，匯入後都是待裁決。
 - 查到用過但沒有定義的代號，`definition` 留空字串，用在哪裡寫進 `body`，不要替它補定義。
 
+### 總表的分類（`dictionary/categories.json`）
+
+辭典的「總表」依這個檔分類。分類只影響排列，不影響定義和裁決。
+
+```json
+{
+  "format": "commit-verse-dictionary-categories",
+  "version": 1,
+  "categories": [
+    { "name": "分類名稱", "groups": [{ "name": "小標題", "series": ["辭典節點的 series，一字不差"] }] }
+  ]
+}
+```
+
+- 分類和小標題照檔案裡的順序排，一個 `series` 只放一處。
+- 新增了新的 `series` 時順手補進來；沒列到的會歸在「還沒分類」。沒有定義的代號不用列，會自成一類。
+
 ## 格式上的限制
 
 網站用的是簡化的解析方式，請照上面的樣子寫：
