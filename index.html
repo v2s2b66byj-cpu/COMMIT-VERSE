@@ -70,6 +70,11 @@
     @keyframes rfx-breathe { 0%, 100% { opacity: .62; } 50% { opacity: 1; } }
     @keyframes rfx-sweep { 0% { background-position: 130% 0; } 55%, 100% { background-position: -130% 0; } }
     @keyframes rfx-spin { to { --rfx-a: 360deg; } }
+    /* Dictionary: as many definitions side by side as fit, one below the other on a phone. */
+    .def-grid { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+    .def-grid > div > :last-child { margin-top: auto; }
+    .def-open { padding: 0 .75rem .75rem; }
+    .def-row { content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
     @media (prefers-reduced-motion: reduce) { .rfx::before, .rfx::after { animation: none !important; } }
   </style>
 </head>
@@ -581,6 +586,12 @@
       caseQuery: "",
       caseFilter: "",
       dictQuery: "",
+      dictFilter: "",      // "" = what is left to decide, or everything when nothing is; todo | done | undefined | all
+      dictOpen: "",        // the code whose definitions are shown side by side
+      dictBusy: false,
+      dictMarkSources: true,
+      importFiles: [],     // imports/*.json found in the notes repo: { path, sha }
+      importDoc: null,     // the newest of them once read: { sha, path, entries, ... } or { sha, error }
       openBacklinks: {},
       linkDeleteArm: null,
       recordCtx: null,
@@ -1110,6 +1121,7 @@
         listing = (tree.tree || [])
           .filter((e) => e.type === "blob" && /^(nodes|logs)\/[^/]+\.md$/.test(e.path))
           .map((e) => ({ path: e.path, sha: e.sha }));
+        state.importFiles = (tree.tree || []).filter((e) => e.type === "blob" && /^imports\/[^/]+\.json$/.test(e.path)).map((e) => ({ path: e.path, sha: String(e.sha) }));
         const skillEntry = (tree.tree || []).find((e) => e.type === "blob" && e.path === SKILL_PATH);
         skillSha = skillEntry ? String(skillEntry.sha) : "";
         await repoCache.put("meta", `skill:${ns}`, skillSha);
@@ -1415,6 +1427,111 @@
       return { mode: "local", ok: true };
     }
 
+    // ---- Several files that belong together (an import, or one decision in the dictionary) go in as one commit,
+    // so they are either all there or not there at all, and the history shows one step.
+    async function gitBlobSha(text) {
+      const body = new TextEncoder().encode(text);
+      const head = new TextEncoder().encode(`blob ${body.length}\0`);
+      const all = new Uint8Array(head.length + body.length);
+      all.set(head);
+      all.set(body, head.length);
+      const hash = await crypto.subtle.digest("SHA-1", all);
+      return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    // adds: [{ path, markdown }] are new files only; deletes: [path]. The branch is never forced: if someone else wrote
+    // in between, the same change is built again on top of theirs.
+    async function commitFiles({ adds, deletes = [], message }) {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const ref = await ghRequest(`/git/ref/heads/${encodePath(ghBranch())}`);
+        const head = ref.object.sha;
+        const base = (await ghRequest(`/git/commits/${head}`)).tree.sha;
+        const there = new Set(((await ghRequest(`/git/trees/${base}?recursive=1`)).tree || []).map((e) => e.path));
+        const clash = adds.filter((f) => there.has(f.path)).map((f) => f.path);
+        if (clash.length) {
+          const err = new Error(`repo 裡已經有 ${clash.length} 個同名檔案，請先重新整理頁面`);
+          err.clash = clash;
+          throw err;
+        }
+        const tree = await ghRequest("/git/trees", {
+          method: "POST",
+          body: {
+            base_tree: base,
+            tree: [
+              ...adds.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.markdown })),
+              ...deletes.filter((d) => there.has(d)).map((d) => ({ path: d, mode: "100644", type: "blob", sha: null }))
+            ]
+          }
+        });
+        const commit = await ghRequest("/git/commits", { method: "POST", body: { message, tree: tree.sha, parents: [head] } });
+        try {
+          await ghRequest(`/git/refs/heads/${encodePath(ghBranch())}`, { method: "PATCH", body: { sha: commit.sha, force: false } });
+        } catch (err) {
+          if ((err.status === 409 || err.status === 422) && attempt < 3) continue;
+          throw err;
+        }
+        const now = Date.now();
+        // the commit is in by now, so nothing below may fail: without the hashing API the ids come from the listing
+        const listed = window.crypto && crypto.subtle ? null
+          : new Map(((await ghRequest(`/git/trees/${tree.sha}?recursive=1`).catch(() => ({}))).tree || []).map((e) => [e.path, e.sha]));
+        const written = await Promise.all(adds.map(async (f) => ({ path: f.path, raw: f.markdown, sha: listed ? listed.get(f.path) || "" : await gitBlobSha(f.markdown), at: now })));
+        await Promise.all(written.map((w) => repoCache.put("blobs", w.sha, w.raw)));
+        const touched = new Set([...adds.map((f) => f.path), ...deletes]);
+        state.recentWrites = state.recentWrites.filter((w) => !touched.has(w.path))
+          .concat(written, deletes.map((path) => ({ path, deleted: true, at: now })));
+        saveJsonStorage(STORAGE_KEYS.recentWrites, state.recentWrites);
+        written.forEach((w) => adoptRemoteItem(w.path, w.raw, w.sha));
+        return;
+      }
+    }
+    // nodes / logs: new objects to write. dropLogs: ids of notes this change replaces.
+    // Without a connection the new ones wait in local storage like any other note; returns false when nothing was written.
+    async function commitTogether({ nodes = [], logs = [], dropLogs = [] }) {
+      const files = [
+        ...nodes.map((n) => ({ itemType: "node", itemObj: n, path: `nodes/${n.id}.md`, markdown: buildNodeMarkdown(n) })),
+        ...logs.map((lg) => ({ itemType: "log", itemObj: lg, path: `logs/${lg.id}.md`, markdown: buildLogMarkdown(lg) }))
+      ];
+      const isDraft = (id) => state.localDrafts.logs.some((x) => x.id === id);
+      const remoteDrops = state.staticData.logs.filter((lg) => dropLogs.includes(lg.id) && !isDraft(lg.id));
+      const dropDrafts = () => {
+        state.localDrafts.logs = state.localDrafts.logs.filter((x) => !dropLogs.includes(x.id));
+        state.localDrafts.files = state.localDrafts.files.filter((f) => !(f.itemType === "log" && dropLogs.includes(f.itemId)));
+      };
+      const keepLocal = () => {
+        dropDrafts();
+        files.forEach((f) => {
+          if (f.itemType === "node") state.localDrafts.nodes.push(f.itemObj); else state.localDrafts.logs.unshift(f.itemObj);
+          state.localDrafts.files.unshift({ path: f.path, markdown: f.markdown, itemType: f.itemType, itemId: f.itemObj.id, createdAt: new Date().toISOString() });
+        });
+        saveJsonStorage(STORAGE_KEYS.localDrafts, state.localDrafts);
+      };
+      if (!isGitHubConfigured()) {
+        remoteDrops.forEach((lg) => state.deleted.logs.push(lg.id));
+        keepLocal();
+        persistLocalState();
+        return { ok: true, local: true };
+      }
+      // the version on screen has to be the repo's before anything in it is replaced
+      if (remoteDrops.length && state.dataStatus !== "ok") return { ok: false, error: "目前離線或資料還沒讀完" };
+      const deletes = remoteDrops.map((lg) => lg._path || `logs/${lg.id}.md`);
+      const authors = [...new Set(files.map((f) => getAuthor(f.itemObj)))];
+      const first = files.length ? files[0].path : deletes[0];
+      const more = files.length + deletes.length - 1;
+      const message = `${files.length ? "Add" : "Delete"} ${first}${more ? ` (and ${more} more)` : ""} (author: ${authors.length === 1 ? authors[0] : "me"})`;
+      try {
+        if (repoIsEmpty) await ghRequest(`/contents/${encodePath("nodes/.gitkeep")}`, { method: "PUT", body: { message: "Add nodes/.gitkeep", content: "" } });
+        repoIsEmpty = false;
+        await commitFiles({ adds: files, deletes, message });
+        state.staticData.logs = state.staticData.logs.filter((lg) => !dropLogs.includes(lg.id));
+        dropDrafts();
+        saveJsonStorage(STORAGE_KEYS.localDrafts, state.localDrafts);
+        return { ok: true };
+      } catch (err) {
+        if (remoteDrops.length || err.clash) return { ok: false, error: err.message };
+        keepLocal();
+        return { ok: true, local: true, error: err.message };
+      }
+    }
+
     // ---- Updating an existing node file: only parents / adopted_in / pinned are rewritten;
     // every other line of the file (other fields, body, comments) is left exactly as it is.
     function patchFrontmatter(raw, want) {
@@ -1545,6 +1662,25 @@
       let ok = 0;
       let failed = 0;
       let lastError = "";
+      // New files go up together in one commit; if that is refused, each one is tried on its own below.
+      const fresh = entries.filter((f) => !(f.itemType === "node" && state.staticData.nodes.some((n) => n.id === f.itemId)));
+      if (fresh.length > 1 && !repoIsEmpty) {
+        try {
+          await commitFiles({ adds: fresh.map((f) => ({ path: f.path, markdown: f.markdown })), message: `Add ${fresh[0].path} (and ${fresh.length - 1} more) (author: pending)` });
+          const sent = new Set(fresh.map((f) => f.path));
+          const gone = (type) => new Set(fresh.filter((f) => f.itemType === type).map((f) => f.itemId));
+          const goneNodes = gone("node");
+          const goneLogs = gone("log");
+          state.localDrafts.nodes = state.localDrafts.nodes.filter((x) => !goneNodes.has(x.id));
+          state.localDrafts.logs = state.localDrafts.logs.filter((x) => !goneLogs.has(x.id));
+          state.localDrafts.files = state.localDrafts.files.filter((x) => !sent.has(x.path));
+          saveJsonStorage(STORAGE_KEYS.localDrafts, state.localDrafts);
+          entries.splice(0, entries.length, ...entries.filter((f) => !sent.has(f.path)));
+          ok += fresh.length;
+        } catch (err) {
+          lastError = err.message;
+        }
+      }
       for (const f of entries) {
         const isExistingNode = f.itemType === "node" && state.staticData.nodes.some((n) => n.id === f.itemId);
         if (isExistingNode) {
@@ -4753,7 +4889,7 @@
           <div>
             <label class="block text-[11px] text-slate-400 mb-1">這次改了什麼</label>
             <input id="rev-note" type="text" required placeholder="例如：已實測，改掉「還沒驗證」的說法"
-              value="${proposal ? escapeHtml(`採用 ${getAuthor(proposal)} 的提議：${proposal.title}`) : ""}"
+              value="${proposal ? escapeHtml(`採用 ${getAuthor(proposal)} 的提議：${proposal.title}`) : isUndefinedTerm(n) ? "補上定義" : ""}"
               class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-400" />
           </div>
           <div>
@@ -4886,6 +5022,19 @@
     function cleanShort(v, max) {
       return (v === null || v === undefined || typeof v === "object") ? "" : String(v).replace(/\s+/g, " ").trim().slice(0, max);
     }
+    // Where a definition comes from, and what whoever compiled it suggests. A suggestion never changes a status.
+    //   def_by / def_at / def_basis / def_lib: who wrote it, when, on whose word, and which library it belongs to
+    //   sources: node or note ids, or "<library>:<file>"
+    //   suggest: keep | retire | ask; suggest_label: the name to tell it apart by; suggest_to: the entry to use instead, or "none"
+    const TERM_ORIGIN_KEYS = { def_by: 40, def_at: 40, def_basis: 200, def_lib: 60, suggest_label: 40, suggest_to: 200, suggest_note: 400 };
+    function termOrigin(meta) {
+      const out = {};
+      Object.keys(TERM_ORIGIN_KEYS).forEach((k) => { const v = cleanShort(meta[k], TERM_ORIGIN_KEYS[k]); if (v) out[k] = v; });
+      if (["keep", "retire", "ask"].includes(meta.suggest)) out.suggest = meta.suggest;
+      const list = (Array.isArray(meta.sources) ? meta.sources : []).map((x) => cleanShort(x, 200)).filter(Boolean).slice(0, 20);
+      if (list.length) out.sources = list;
+      return out;
+    }
     function recordNodeFields(meta) {
       const out = {};
       const cid = cleanShort(meta.case_id, 40);
@@ -4896,17 +5045,20 @@
         out.term = term;
         out.series = cleanShort(meta.series, 40);
         out.scope = cleanShort(meta.scope, 300);
+        Object.assign(out, termOrigin(meta));
       }
       return out;
     }
     function recordNodeYaml(n) {
       return [
         ...(n.case_id ? [`case_id: ${yamlQuote(n.case_id)}`] : []),
-        ...(n.term ? [`term: ${yamlQuote(n.term)}`, `series: ${yamlQuote(n.series || "")}`, `scope: ${yamlQuote(n.scope || "")}`] : [])
+        ...(n.term ? [`term: ${yamlQuote(n.term)}`, `series: ${yamlQuote(n.series || "")}`, `scope: ${yamlQuote(n.scope || "")}`] : []),
+        ...(n.term ? [...Object.keys(TERM_ORIGIN_KEYS), "suggest"].filter((k) => n[k]).map((k) => `${k}: ${yamlQuote(n[k])}`) : []),
+        ...(n.term && (n.sources || []).length ? ["sources:", ...n.sources.map((x) => `  - ${yamlQuote(x)}`)] : [])
       ];
     }
     function recordLogFields(meta) {
-      if (meta.type === "ruling") return { ruling_status: cleanShort(meta.ruling_status, 20) };
+      if (meta.type === "ruling") return { ruling_status: cleanShort(meta.ruling_status, 20), ...(cleanShort(meta.label, 40) ? { label: cleanShort(meta.label, 40) } : {}) };
       if (meta.type === "link") {
         const list = Array.isArray(meta.to) ? meta.to : (meta.to ? [meta.to] : []);
         const from = cleanShort(meta.from, 200);
@@ -4922,7 +5074,7 @@
       return {};
     }
     function recordLogYaml(lg) {
-      if (lg.type === "ruling") return [`ruling_status: ${lg.ruling_status || ""}`];
+      if (lg.type === "ruling") return [`ruling_status: ${lg.ruling_status || ""}`, ...(lg.label ? [`label: ${yamlQuote(lg.label)}`] : [])];
       if (lg.type === "link") {
         return [
           ...(lg.from ? [`from: ${lg.from}`] : []),
@@ -4949,24 +5101,30 @@
       if (own(g.nodeMap, p.id)) return { kind: "node", node: g.nodeMap[p.id], id: p.id };
       const lg = own(g.logMap, p.id);
       if (lg && !isRecordLog(lg)) return { kind: "log", log: lg, id: p.id };
+      // a revision has no place of its own on a page: it stands for the node it rewrote
+      if (isRevisionLog(lg) && own(g.nodeMap, lg.target_node_id)) return { kind: "node", node: g.nodeMap[lg.target_node_id], id: lg.target_node_id };
       const key = p.id.toLowerCase();
       if (g.caseById[key]) return { kind: "node", node: g.nodeMap[g.caseById[key]], id: g.caseById[key] };
-      if ((g.termsByCode[key] || []).length === 1) return { kind: "node", node: g.nodeMap[g.termsByCode[key][0]], id: g.termsByCode[key][0] };
+      // several definitions: the code means the only one the owner has not retired
+      const terms = g.termsByLabel[key] || g.termsByCode[key] || [];
+      const live = terms.length > 1 ? terms.filter((id) => termStatusOf(g.nodeMap[id], g) !== "retired") : terms;
+      if (live.length === 1) return { kind: "node", node: g.nodeMap[live[0]], id: live[0] };
       return { kind: "missing", raw: String(t) };
     }
     function buildRecordIndex(nodes, logs, nodeMap, logMap) {
       const bare = () => Object.create(null);
-      const idx = { rulings: bare(), linksFrom: bare(), linksTo: bare(), caseById: bare(), termsByCode: bare(), usedLibraries: bare(), nodeMap, logMap };
+      const idx = { rulings: bare(), linksFrom: bare(), linksTo: bare(), caseById: bare(), termsByCode: bare(), termsByLabel: bare(), usedLibraries: bare(), nodeMap, logMap };
       nodes.forEach((n) => {
         if (isCaseNode(n)) idx.caseById[String(n.case_id).toLowerCase()] = n.id;
         if (isTermNode(n)) (idx.termsByCode[String(n.term).toLowerCase()] = idx.termsByCode[String(n.term).toLowerCase()] || []).push(n.id);
       });
       const ordered = logs.filter((lg) => isRulingLog(lg) || isLinkLog(lg)).sort((a, b) => (revisionOrderKey(a) < revisionOrderKey(b) ? -1 : 1));
-      ordered.forEach((lg) => {
-        if (isRulingLog(lg)) {
-          (idx.rulings[lg.target_node_id] = idx.rulings[lg.target_node_id] || []).push(lg);
-          return;
-        }
+      ordered.filter(isRulingLog).forEach((lg) => { (idx.rulings[lg.target_node_id] = idx.rulings[lg.target_node_id] || []).push(lg); });
+      nodes.filter(isTermNode).forEach((n) => {
+        const label = termLabelOf(n, idx).toLowerCase();
+        if (label) (idx.termsByLabel[label] = idx.termsByLabel[label] || []).push(n.id);
+      });
+      ordered.filter(isLinkLog).forEach((lg) => {
         // the source is a node or one of its notes; without a valid "from" it is the node the record belongs to
         const from = lg.from && (own(nodeMap, lg.from) || (own(logMap, lg.from) && !isRecordLog(logMap[lg.from]))) ? lg.from : lg.target_node_id;
         const entry = { log: lg, from, to: lg.to || [], stale: lg.stale === true, quote: lg.quote || "" };
@@ -4974,6 +5132,15 @@
         entry.to.forEach((t) => {
           const r = resolveLinkTarget(t, idx);
           if (r.id) (idx.linksTo[r.id] = idx.linksTo[r.id] || []).push(entry);
+          if (r.kind === "ext" && LIB_ID_RE.test(r.lib)) idx.usedLibraries[r.lib] = true;
+        });
+      });
+      // the note a definition was taken from shows, like for any relation, that the dictionary points to it
+      nodes.forEach((n) => {
+        if (!isTermNode(n)) return;
+        (n.sources || []).forEach((t) => {
+          const r = resolveLinkTarget(t, idx);
+          if (r.id && r.id !== n.id) (idx.linksTo[r.id] = idx.linksTo[r.id] || []).push({ log: { id: "", relation: "辭典出處" }, from: n.id, to: [t], stale: false, quote: "" });
           if (r.kind === "ext" && LIB_ID_RE.test(r.lib)) idx.usedLibraries[r.lib] = true;
         });
       });
@@ -4990,6 +5157,9 @@
     }
     const caseStatusOf = (n, g) => { const r = currentRuling(n, g); return r ? r.ruling_status : "pending"; };
     const termStatusOf = (n, g) => { const r = currentRuling(n, g); return r ? r.ruling_status : "pending"; };
+    // The name the owner gave a definition to tell it apart from others with the same code.
+    const termLabelOf = (n, g) => { const r = currentRuling(n, g); return (r && r.ruling_status === "current" && r.label) || ""; };
+    const termName = (n, g) => termLabelOf(n, g) || n.term;
     const staleEntries = (sourceId, g) => (g.linksFrom[sourceId] || []).filter((e) => e.stale);
     const staleQuotes = (sourceId, g) => staleEntries(sourceId, g).map((e) => e.quote).filter(Boolean);
 
@@ -5028,12 +5198,12 @@
     // Shown on cards wherever a node is listed.
     function recordBadge(n, g) {
       if (isCaseNode(n)) return `<span class="shrink-0 inline-flex items-center gap-1 text-[11px]"><span class="font-mono text-slate-300">${escapeHtml(n.case_id)}</span>${caseChip(n, g)}</span>`;
-      if (isTermNode(n)) return `<span class="shrink-0 inline-flex items-center gap-1 text-[11px]"><span class="font-mono text-slate-300">${escapeHtml(n.term)}</span>${termChip(n, g)}</span>`;
+      if (isTermNode(n)) return `<span class="shrink-0 inline-flex items-center gap-1 text-[11px]"><span class="font-mono text-slate-300">${escapeHtml(termName(n, g))}</span>${termChip(n, g)}</span>`;
       return "";
     }
     function staleBadge(sourceId, g) {
       return staleEntries(sourceId, g).length
-        ? `<span data-stale="${escapeHtml(sourceId)}" class="shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-md border ${STALE_CLS}">非最新資料</span>` : "";
+        ? `<span data-stale="${escapeHtml(sourceId)}" class="shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-md border ${STALE_CLS}">${staleEntries(sourceId, g).every((e) => e.quote) ? "部分內容非最新" : "非最新資料"}</span>` : "";
     }
     // Wraps the passages that were marked as no longer current. The text itself is left as it is.
     function markQuotes(text, quotes, inline) {
@@ -5066,7 +5236,7 @@
           <button type="button" data-link-open="${escapeHtml(n.id)}" class="${base} bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100">
             <i data-lucide="${icon}" class="w-3 h-3 shrink-0 text-slate-400"></i>
             ${isCaseNode(n) ? `<span class="font-mono shrink-0">${escapeHtml(n.case_id)}</span>${caseChip(n, g)}` : ""}
-            ${isTermNode(n) ? `<span class="font-mono shrink-0">${escapeHtml(n.term)}</span>${termChip(n, g)}` : ""}
+            ${isTermNode(n) ? `<span class="font-mono shrink-0">${escapeHtml(termName(n, g))}</span>${termChip(n, g)}` : ""}
             <span class="truncate">${escapeHtml(n.title)}</span>
           </button>`;
       }
@@ -5163,14 +5333,23 @@
               <span class="text-xs font-semibold text-slate-100">辭典代號</span>
               <span class="font-mono text-sm font-semibold text-slate-100">${escapeHtml(n.term)}</span>
               ${n.series ? `<span class="text-[11px] text-slate-400">${escapeHtml(n.series)} 系列</span>` : ""}
+              ${termLabelOf(n, g) ? `<span id="term-label" class="text-[11px] text-slate-200">叫「${escapeHtml(termLabelOf(n, g))}」</span>` : ""}
               ${termChip(n, g)}
               <button type="button" data-open-ruling="${escapeHtml(n.id)}" class="ml-auto text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition">記錄裁決</button>
             </div>
             <div class="text-[11px] text-slate-300 leading-relaxed"><span class="text-slate-500">現行定義：</span>${escapeHtml(n.summary || "（還沒寫）")}</div>
             <div id="term-scope" class="text-[11px] text-slate-300 leading-relaxed"><span class="text-slate-500">適用範圍：</span>${escapeHtml(n.scope || "（還沒寫）")}</div>
+            ${termOriginText(n) || (n.sources || []).length ? `
+              <div id="term-origin" class="space-y-1.5">
+                <div class="text-[11px] text-slate-300 leading-relaxed"><span class="text-slate-500">定義出處：</span>${escapeHtml([termOriginText(n), n.def_basis].filter(Boolean).join("｜") || "見下方")}</div>
+                ${(n.sources || []).length ? `<div class="flex flex-wrap gap-1.5">${n.sources.map((t) => linkTargetChip(t, g)).join("")}</div>` : ""}
+              </div>` : ""}
             ${same.length ? `
-              <div id="term-conflict" class="rounded-lg border border-amber-500/40 bg-amber-950/20 p-2 space-y-1.5">
-                <div class="text-[11px] font-semibold text-amber-200">同一個代號還有 ${same.length} 個定義，用「記錄裁決」決定哪一個現行</div>
+              <div id="term-conflict" class="rounded-lg border ${termGroup(n.term, g).open ? "border-amber-500/40 bg-amber-950/20" : "border-slate-800"} p-2 space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-[11px] font-semibold ${termGroup(n.term, g).open ? "text-amber-200" : "text-slate-300"}">${termGroup(n.term, g).open ? `同一個代號還有 ${same.length} 個定義，還沒定案` : `同一個代號的其他 ${same.length} 個定義`}</span>
+                  <button type="button" data-show-group="${escapeHtml(n.term)}" class="ml-auto text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition">並排比較</button>
+                </div>
                 ${same.map((o) => `
                   <button type="button" data-link-open="${escapeHtml(o.id)}" class="w-full text-left rounded-lg bg-slate-950/60 border border-slate-800 hover:border-slate-600 px-2 py-1.5 text-[11px] text-slate-300 transition">
                     <span class="inline-flex items-center gap-1.5">${termChip(o, g)}<span class="font-medium text-slate-100">${escapeHtml(o.title)}</span></span>
@@ -5234,7 +5413,7 @@
           const r = resolveLinkTarget(t, g);
           if (r.kind === "node") {
             if (isCaseNode(r.node)) return `案件 ${r.node.case_id}「${r.node.title}」（現況：${CASE_STATUS[caseStatusOf(r.node, g)].label}）`;
-            if (isTermNode(r.node)) return `代號 ${r.node.term}「${r.node.title}」（${TERM_STATUS[termStatusOf(r.node, g)].label}）`;
+            if (isTermNode(r.node)) return `代號 ${termName(r.node, g)}「${r.node.title}」（${TERM_STATUS[termStatusOf(r.node, g)].label}）`;
             return `「${r.node.title}」(\`${r.node.id}\`)`;
           }
           if (r.kind === "log") return `紀錄「${r.log.title}」(\`${r.log.id}\`)`;
@@ -5253,7 +5432,7 @@
         const r = currentRuling(n, g);
         lines.push(`- 案件編號：${n.case_id}｜現況：${CASE_STATUS[caseStatusOf(n, g)].label}${r && r.body ? `｜最新裁決：${r.body.replace(/\s+/g, " ")}` : ""}`);
       }
-      if (isTermNode(n)) lines.push(`- 辭典代號：${n.term}${n.series ? `（${n.series} 系列）` : ""}｜狀態：${TERM_STATUS[termStatusOf(n, g)].label}${n.scope ? `｜適用範圍：${n.scope}` : ""}`);
+      if (isTermNode(n)) lines.push(`- 辭典代號：${n.term}${termLabelOf(n, g) ? `（擁有者用「${termLabelOf(n, g)}」和同代號的其他定義區分）` : ""}${n.series ? `（${n.series} 系列）` : ""}｜狀態：${TERM_STATUS[termStatusOf(n, g)].label}${n.scope ? `｜適用範圍：${n.scope}` : ""}${termOriginText(n) ? `｜定義出處：${termOriginText(n)}` : ""}${(n.sources || []).length ? `（${n.sources.join("、")}）` : ""}`);
       return lines.concat(linkContextLines(n.id, g, ""));
     }
 
@@ -5673,7 +5852,578 @@
         </div>`;
     }
 
-    // ---------------------------------------------------------------- dictionary page
+    // ---------------------------------------------------------------- dictionary: codes with more than one definition
+    // A code is open while more than one of its definitions is still in use and the owner has not told them apart:
+    // either one is left, or every one that is left was ruled current under a name of its own.
+    function termGroup(code, g) {
+      const key = String(code).toLowerCase();
+      const defs = (g.termsByCode[key] || []).map((id) => g.nodeMap[id]).filter(Boolean);
+      const live = defs.filter((n) => termStatusOf(n, g) !== "retired");
+      const names = new Set(live.map((n) => termName(n, g).toLowerCase()));
+      const apart = live.every((n) => termStatusOf(n, g) === "current") && names.size === live.length;
+      return {
+        key, defs, live,
+        term: defs.length ? defs[0].term : String(code),
+        contested: defs.length > 1,
+        open: live.length > 1 && !apart,
+        // suggested to stay side by side: nothing to choose, only names to agree on
+        onlyNames: defs.length > 1 && defs.every((n) => n.suggest === "keep"),
+        note: (defs.find((n) => n.suggest_note) || {}).suggest_note || ""
+      };
+    }
+    function termGroups(g) {
+      return Object.keys(g.termsByCode).map((k) => termGroup(k, g)).filter((x) => x.contested)
+        .sort((a, b) => (/^[a-z]/i.test(b.term) ? 1 : 0) - (/^[a-z]/i.test(a.term) ? 1 : 0) || String(a.term).localeCompare(String(b.term), undefined, { numeric: true }));
+    }
+    const isUndefinedTerm = (n) => isTermNode(n) && !String(n.summary || "").trim();
+    function termOriginText(n) {
+      const who = n.def_by ? (n.def_by === "me" ? "我" : n.def_by) : (n.def_lib ? `${n.def_lib} 文件` : "");
+      return [who, n.def_at].filter(Boolean).join("，");
+    }
+    const DECISION_TAG = "辭典定案";
+    const decisionRelation = (term) => cleanShort(`辭典：${term}`, 30);
+    // The marks an earlier decision on this code left behind; a new decision replaces them.
+    function decisionMarks(group, g) {
+      const rel = decisionRelation(group.term);
+      return g.logs.filter((lg) => isLinkLog(lg) && lg.stale && getAuthor(lg) === "me" && lg.relation === rel && (lg.tags || []).includes(DECISION_TAG)).map((lg) => lg.id);
+    }
+    // Finds, word for word, the sentence of a retired definition in the note it came from. Definitions may shorten the
+    // original with "…", so the longest unbroken piece counts. No match, no mark: a whole note is never marked by guessing.
+    function definitionQuotes(n, retiredIds, g) {
+      const pieces = (text) => String(text || "").split(/…|\.\.\./).map((x) => x.trim()).filter((x) => x.length >= 6);
+      const original = (g.revisions[n.id] && g.revisions[n.id].history.length ? g.revisions[n.id].history[0].summary : n.summary) || "";
+      const out = [];
+      (n.sources || []).forEach((t) => {
+        const r = resolveLinkTarget(t, g);
+        const src = r.kind === "node" ? r.node : r.kind === "log" ? r.log : null;
+        if (!src || isTermNode(src)) return;
+        const body = String(src.body || "");
+        const quote = pieces(original).filter((p) => p.length <= 500 && !p.includes("\n") && body.includes(p)).sort((a, b) => b.length - a.length)[0];
+        if (!quote) return;
+        // the same words may also carry a definition that stays in use
+        const shared = (g.linksTo[r.id] || []).some((e) => {
+          const o = own(g.nodeMap, e.from);
+          return o && isTermNode(o) && !retiredIds.has(o.id) && termStatusOf(o, g) !== "retired"
+            && (String(o.summary || "").includes(quote) || pieces(o.summary).some((p) => quote.includes(p)));
+        });
+        if (!shared) out.push({ from: r.id, owner: r.kind === "node" ? r.id : r.log.target_node_id, quote });
+      });
+      return out;
+    }
+    // One decision on one code, or on several at once, as a list of files to write. Nothing is rewritten:
+    //   kept    -> a ruling "current" (with the name that tells it apart, when more than one stays)
+    //   retired -> a ruling "retired", and a "not the latest" relation to what replaces it
+    // plan: { group, keep: [{ id, label }], retire: [{ id, to: [ids], quiet }], fresh: node to add, text }
+    // quiet: the sentence in the original note is not out of date in itself, it only used the code its own way
+    function planDecision(plan, g, taken, markSources) {
+      const { group, keep, retire, fresh, text } = plan;
+      const nodes = fresh ? [fresh] : [];
+      const logs = [];
+      const stamp = getTimestampPrefix();
+      const take = (base) => { const id = freshId(base, taken); taken[id] = true; return id; };
+      const rule = (nodeId, status, label) => {
+        const n = g.nodeMap[nodeId];
+        if (n && termStatusOf(n, g) === status && termLabelOf(n, g) === (label || "") && !text) return;
+        logs.push({
+          id: take(`${stamp}-${nodeId}-me-ruling`), target_node_id: nodeId, type: "ruling", ruling_status: status, ...(label ? { label } : {}),
+          title: `裁決：${TERM_STATUS[status].label}${label ? `，叫「${label}」` : ""}`, author: "me", responds_to: [], supersedes: [], tags: [DECISION_TAG], body: text || ""
+        });
+      };
+      const mark = (from, owner, to, quote) => logs.push({
+        id: take(`${stamp}-${owner}-me-link`), target_node_id: owner, type: "link", from, to, relation: decisionRelation(group.term), stale: true, quote: quote || "",
+        title: `非最新：${group.term}`, author: "me", responds_to: [], supersedes: [], tags: [DECISION_TAG], body: ""
+      });
+      const retiredIds = new Set(retire.map((r) => r.id));
+      let marked = 0;
+      keep.forEach((k) => rule(k.id, "current", k.label));
+      retire.forEach((r) => {
+        rule(r.id, "retired", "");
+        if (!r.to.length) return;
+        mark(r.id, r.id, r.to, "");
+        if (!markSources || r.quiet) return;
+        definitionQuotes(g.nodeMap[r.id], retiredIds, g).forEach((q) => { mark(q.from, q.owner, r.to, q.quote); marked += 1; });
+      });
+      return { nodes, logs, dropLogs: decisionMarks(group, g), marked };
+    }
+    async function saveDecisions(plans, doneText) {
+      if (state.dictBusy) return false;
+      state.dictBusy = true;
+      showToast("寫入中…");
+      let res;
+      let marked = 0;
+      try {
+        const g = buildGraphIndex();
+        const taken = Object.create(null);
+        g.logs.forEach((lg) => { taken[lg.id] = true; });
+        const all = { nodes: [], logs: [], dropLogs: [] };
+        plans.forEach((p) => {
+          const one = planDecision(p, g, taken, state.dictMarkSources);
+          all.nodes.push(...one.nodes);
+          all.logs.push(...one.logs);
+          all.dropLogs.push(...one.dropLogs);
+          marked += one.marked;
+        });
+        res = (all.nodes.length || all.logs.length || all.dropLogs.length) ? await commitTogether(all) : { ok: true };
+      } catch (err) {
+        res = { ok: false, error: err.message };
+      }
+      state.dictBusy = false;
+      if (!res.ok) { showToast(`沒有存成：${res.error}`); return false; }
+      showToast(`${doneText}${marked ? `，並在 ${marked} 處原文標出舊說法` : ""}${res.error ? `（${res.error}，先存在這個瀏覽器）` : ""}`);
+      return true;
+    }
+    // After a code is settled the next open one comes up, so a long list can be worked through without scrolling back.
+    function openNextGroup(afterKey) {
+      const groups = termGroups(buildGraphIndex());
+      const from = groups.findIndex((x) => x.key === afterKey);
+      const rest = groups.slice(from + 1).concat(groups.slice(0, from + 1)).filter((x) => x.open);
+      const kind = from >= 0 ? groups[from].onlyNames : false;
+      const next = rest.find((x) => x.onlyNames === kind) || rest[0];
+      state.dictOpen = next ? next.key : "";
+    }
+    function scrollToGroup(key) {
+      const el = [...document.querySelectorAll("[data-dict-group]")].find((x) => x.getAttribute("data-dict-group") === key);
+      const head = document.querySelector("header");
+      if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - (head ? head.offsetHeight : 0) - 8), behavior: "auto" });
+    }
+    function showGroup(key) {
+      const group = termGroup(key, buildGraphIndex());
+      state.currentNodeId = null;
+      state.navTrail = [];
+      state.tab = "dict";
+      state.dictQuery = "";
+      state.dictFilter = group.open ? "todo" : "done";
+      state.dictOpen = group.key;
+      render();
+      scrollToGroup(group.key);
+    }
+    async function pickOnly(id) {
+      const g = buildGraphIndex();
+      const n = g.nodeMap[id];
+      const group = termGroup(n.term, g);
+      const others = group.defs.filter((x) => x.id !== id);
+      const wasOpen = group.open;
+      const ok = await saveDecisions([{ group, keep: [{ id, label: "" }], retire: others.map((x) => ({ id: x.id, to: [id], quiet: x.suggest_to === "none" })) }],
+        `${group.term} 定為「${n.title}」，另外 ${others.length} 筆標為非最新`);
+      if (!ok) { render(); return; }
+      if (wasOpen) openNextGroup(group.key);
+      render();
+      if (state.dictOpen) scrollToGroup(state.dictOpen);
+    }
+    async function reopenGroup(key) {
+      const g = buildGraphIndex();
+      const group = termGroup(key, g);
+      const taken = Object.create(null);
+      g.logs.forEach((lg) => { taken[lg.id] = true; });
+      const logs = group.defs.filter((n) => termStatusOf(n, g) !== "pending").map((n) => {
+        const id = freshId(`${getTimestampPrefix()}-${n.id}-me-ruling`, taken);
+        taken[id] = true;
+        return { id, target_node_id: n.id, type: "ruling", ruling_status: "pending", title: "裁決：待裁決（取消定案）", author: "me", responds_to: [], supersedes: [], tags: [DECISION_TAG], body: "" };
+      });
+      if (state.dictBusy) return;
+      state.dictBusy = true;
+      const res = await commitTogether({ logs, dropLogs: decisionMarks(group, g) });
+      state.dictBusy = false;
+      showToast(res.ok ? `${group.term} 已恢復成待裁決` : `沒有存成：${res.error}`);
+      if (res.ok) { state.dictFilter = "todo"; state.dictOpen = key; }
+      render();
+      if (res.ok) scrollToGroup(key);
+    }
+
+    const SUGGEST_CLS = "border-violet-400/40 bg-violet-500/10 text-violet-200";
+    function suggestChip(n, g) {
+      if (!n.suggest) return "";
+      const to = n.suggest_to && own(g.nodeMap, n.suggest_to);
+      const text = n.suggest === "ask" ? "要你選，沒有建議"
+        : n.suggest === "retire" ? `建議停用${to ? `，改看 ${to.term}「${to.title}」` : ""}`
+        : `建議保留${n.suggest_label && n.suggest_label !== n.term ? `，叫「${n.suggest_label}」` : ""}`;
+      return `<span data-suggest="${n.suggest}" class="text-[10px] px-1.5 py-0.5 rounded border ${SUGGEST_CLS}">${escapeHtml(text)}</span>`;
+    }
+    function definitionCard(n, group, g) {
+      const status = termStatusOf(n, g);
+      const settled = !group.open;
+      const label = termLabelOf(n, g);
+      const newer = settled && status === "retired" ? staleEntries(n.id, g).flatMap((e) => e.to) : [];
+      return `
+        <div data-def="${escapeHtml(n.id)}" class="rounded-xl border ${settled && status === "current" ? "border-emerald-400/40" : "border-slate-700"} bg-slate-950/60 p-3 flex flex-col gap-2 min-w-0 ${settled && status === "retired" ? "opacity-80" : ""}">
+          <div class="space-y-1">
+            <div class="text-[11px] text-slate-400 break-words">${escapeHtml(n.series || "沒有系列")}</div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${label ? `<span class="font-mono text-xs font-semibold text-slate-100">${escapeHtml(label)}</span>` : ""}
+              <span class="text-sm font-semibold text-slate-100 break-words">${escapeHtml(n.title)}</span>
+              ${status === "pending" ? "" : termChip(n, g)}
+            </div>
+          </div>
+          <p class="text-xs text-slate-200 leading-relaxed break-words">${escapeHtml(n.summary || "（沒有寫定義）")}</p>
+          ${n.scope ? `<p class="text-[11px] text-slate-400 leading-relaxed break-words">適用：${escapeHtml(n.scope)}</p>` : ""}
+          <div class="flex items-center gap-1.5 flex-wrap text-[10px] text-slate-400">
+            ${n.def_by ? recentAuthorChip(n.def_by) : getAuthor(n) === "me" ? recentAuthorChip("me") : ""}
+            ${n.def_lib ? `<span class="px-1.5 py-0.5 rounded border border-slate-700">${escapeHtml(n.def_lib)}</span>` : ""}
+            ${n.def_at ? `<span>${escapeHtml(n.def_at)}</span>` : ""}
+          </div>
+          ${n.def_basis ? `<p class="text-[10px] text-slate-500 leading-relaxed break-words">${escapeHtml(n.def_basis)}</p>` : ""}
+          ${(n.sources || []).length ? `<div class="flex flex-wrap gap-1.5">${n.sources.slice(0, 2).map((t) => linkTargetChip(t, g)).join("")}${n.sources.length > 2 ? `<button type="button" data-link-open="${escapeHtml(n.id)}" class="text-[11px] text-slate-500 hover:text-slate-300">還有 ${n.sources.length - 2} 個出處</button>` : ""}</div>` : ""}
+          ${newer.length ? `<div class="flex flex-wrap items-center gap-1.5"><span class="text-[10px] px-1.5 py-0.5 rounded border ${STALE_CLS}">非最新，改看</span>${newer.map((t) => linkTargetChip(t, g)).join("")}</div>` : ""}
+          ${settled || !n.suggest ? "" : `<div>${suggestChip(n, g)}</div>`}
+          <div class="flex gap-1.5 pt-1">
+            ${settled && status === "current" && group.live.length === 1 ? "" : `
+              <button type="button" data-pick-only="${escapeHtml(n.id)}" class="flex-1 text-xs font-semibold py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition">只用這個</button>`}
+            <button type="button" data-reword="${escapeHtml(n.id)}" class="text-xs px-3 py-2 rounded-xl border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 transition">拿來改寫</button>
+          </div>
+        </div>`;
+    }
+    function groupRow(group, g) {
+      const isOpen = state.dictOpen === group.key;
+      const shown = group.open ? group.defs : group.live;
+      return `
+        <section data-dict-group="${escapeHtml(group.key)}" class="rounded-2xl border ${group.open ? "border-amber-500/40" : "border-slate-800"} bg-slate-900/60 ${isOpen ? "" : "def-row"}">
+          <button type="button" data-toggle-group="${escapeHtml(group.key)}" aria-expanded="${isOpen}" class="w-full text-left p-3 flex items-start gap-2">
+            <span class="font-mono text-sm font-bold text-slate-100 shrink-0">${escapeHtml(group.term)}</span>
+            <span class="min-w-0 flex-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+              ${group.open ? `<span data-dict-conflict class="shrink-0 px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 text-amber-200">${group.defs.length} 種意思</span>`
+                : `<span class="shrink-0 px-1.5 py-0.5 rounded border ${TERM_STATUS.current.cls}">${group.live.length ? "已定案" : "全部停用"}</span>`}
+              ${isOpen ? "" : shown.map((n) => `<span class="text-slate-300">${escapeHtml(termLabelOf(n, g) || n.title)}</span>`).join(`<span class="text-slate-600">／</span>`)}
+            </span>
+            <i data-lucide="${isOpen ? "chevron-up" : "chevron-down"}" class="w-4 h-4 text-slate-500 shrink-0 mt-0.5"></i>
+          </button>
+          ${isOpen ? `
+            <div class="def-open space-y-3">
+              ${group.open && group.note ? `<p data-group-note class="text-[11px] leading-relaxed rounded-xl border px-3 py-2 ${SUGGEST_CLS}">${group.defs.some((n) => n.suggest !== "ask") ? "建議" : "說明"}：${escapeHtml(group.note)}</p>` : ""}
+              <div class="def-grid">${group.defs.map((n) => definitionCard(n, group, g)).join("")}</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${group.open && group.defs.some((n) => n.suggest === "keep") ? `<button type="button" data-decide="${escapeHtml(group.key)}" data-decide-mode="suggest" class="text-xs font-semibold px-3 py-2 rounded-xl border ${SUGGEST_CLS} hover:bg-slate-800 transition">照建議填好，再確認</button>` : ""}
+                <button type="button" data-decide="${escapeHtml(group.key)}" data-decide-mode="keep" class="text-xs px-3 py-2 rounded-xl border border-slate-700 text-slate-200 hover:bg-slate-800 transition">留兩個以上，用名稱區分</button>
+                <button type="button" data-decide="${escapeHtml(group.key)}" data-decide-mode="own" class="text-xs px-3 py-2 rounded-xl border border-slate-700 text-slate-200 hover:bg-slate-800 transition">自己寫定義</button>
+                ${group.open ? "" : `<button type="button" data-reopen="${escapeHtml(group.key)}" class="text-xs px-3 py-2 rounded-xl border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 transition">取消定案</button>`}
+              </div>
+              <label class="flex items-start gap-2 text-[11px] text-slate-400 cursor-pointer">
+                <input type="checkbox" data-mark-sources ${state.dictMarkSources ? "checked" : ""} class="mt-0.5 accent-amber-400" />
+                <span>停用的定義，在原本的筆記裡也把那一句標為非最新，指到定案的版本。原文不會改。</span>
+              </label>
+            </div>` : ""}
+        </section>`;
+    }
+
+    // ---------------------------------------------------------------- dictionary: keep several, or write one's own
+    // One form for both: tick what stays, name it when more than one does, say what replaces the rest.
+    function openDecideModal(key, mode, baseId) {
+      const g = buildGraphIndex();
+      const group = termGroup(key, g);
+      const base = baseId ? g.nodeMap[baseId] : null;
+      const own1 = mode === "own";
+      const prefill = mode === "suggest";
+      const isKept = (n) => (prefill ? n.suggest === "keep" : (mode === "keep" && !group.open && termStatusOf(n, g) === "current"));
+      const nameFor = (n) => termLabelOf(n, g) || n.suggest_label || "";
+      const undecided = prefill && group.defs.some((n) => n.suggest === "ask");
+      state.recordCtx = { busy: false };
+      openRecordModal(`定案：${group.term}`, `
+        <form class="space-y-3">
+          ${undecided ? `<p class="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2 leading-relaxed">標著「要你選」的沒有替你勾，請自己決定要不要保留。</p>` : ""}
+          <p class="text-[11px] text-slate-400 leading-relaxed">勾選要留下來用的定義。留兩個以上時，各取一個名字區分；沒有勾的會停用，標為非最新。</p>
+          <div class="space-y-2">
+            ${group.defs.map((n) => `
+              <div data-decide-row="${escapeHtml(n.id)}" class="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 space-y-2">
+                <label class="flex items-start gap-2 cursor-pointer">
+                  <input type="checkbox" data-keep="${escapeHtml(n.id)}" ${isKept(n) ? "checked" : ""} class="mt-1 accent-amber-400" />
+                  <span class="min-w-0 text-xs text-slate-200 leading-relaxed">
+                    <span class="font-semibold">${escapeHtml(n.title)}</span>
+                    <span class="text-[10px] text-slate-500">${escapeHtml([n.series, termOriginText(n)].filter(Boolean).join("｜"))}</span>
+                    ${n.suggest === "ask" ? `<span class="text-[10px] px-1.5 py-0.5 rounded border ${SUGGEST_CLS}">要你選</span>` : ""}
+                    <span class="block text-[11px] text-slate-400 break-words">${escapeHtml(n.summary || "（沒有寫定義）")}</span>
+                  </span>
+                </label>
+                <div data-when="named" class="hidden">
+                  <label class="${LABEL_CLS}">用這個名字區分</label>
+                  <input type="text" data-name="${escapeHtml(n.id)}" maxlength="40" value="${escapeHtml(nameFor(n))}" placeholder="例如 ${escapeHtml(cleanShort(`${n.series || ""} ${n.term}`, 30))}" class="${FIELD_CLS} font-mono" />
+                </div>
+                <div data-when="retired" class="hidden">
+                  <label class="${LABEL_CLS}">停用後改看</label>
+                  <select data-goto="${escapeHtml(n.id)}" class="${FIELD_CLS}"></select>
+                </div>
+              </div>`).join("")}
+          </div>
+          <label class="flex items-start gap-2 text-xs text-slate-200 cursor-pointer">
+            <input type="checkbox" id="own-on" ${own1 ? "checked" : ""} class="mt-0.5 accent-amber-400" />
+            <span>加上我自己寫的定義</span>
+          </label>
+          <div id="own-fields" class="hidden rounded-xl border border-amber-400/30 bg-slate-950/60 p-2.5 space-y-2">
+            <div><label class="${LABEL_CLS}">名稱</label><input id="own-title" type="text" value="${escapeHtml(base ? base.title : "")}" placeholder="不填就用代號" class="${FIELD_CLS}" /></div>
+            <div><label class="${LABEL_CLS}">定義</label><textarea id="own-def" rows="3" class="${FIELD_CLS} leading-relaxed">${escapeHtml(base ? base.summary || "" : "")}</textarea></div>
+            <div><label class="${LABEL_CLS}">適用範圍</label><input id="own-scope" type="text" value="${escapeHtml(base ? base.scope || "" : "")}" class="${FIELD_CLS}" /></div>
+            <div data-when="named" class="hidden"><label class="${LABEL_CLS}">用這個名字區分</label><input id="own-name" type="text" maxlength="40" class="${FIELD_CLS} font-mono" /></div>
+          </div>
+          <div><label class="${LABEL_CLS}">理由（選填，會留在裁決歷史）</label><input id="decide-text" type="text" class="${FIELD_CLS}" /></div>
+          <button id="record-submit" type="submit" class="${SUBMIT_CLS}"></button>
+        </form>`, async (form) => {
+        if (state.recordCtx.busy) return;
+        const keptIds = group.defs.filter((n) => form.querySelector(`[data-keep="${n.id}"]`).checked).map((n) => n.id);
+        const mine = document.getElementById("own-on").checked;
+        const total = keptIds.length + (mine ? 1 : 0);
+        const def = fieldVal("own-def");
+        if (mine && !def) { showToast("請寫下定義"); return; }
+        const label = (id) => (total > 1 ? cleanShort(form.querySelector(`[data-name="${id}"]`).value, 40) : "");
+        const ownLabel = total > 1 && mine ? cleanShort(fieldVal("own-name"), 40) : "";
+        if (total > 1) {
+          const names = keptIds.map(label).concat(mine ? [ownLabel] : []).map((x) => x.toLowerCase());
+          if (names.some((x) => !x)) { showToast("留兩個以上時，每一個都要取名字"); return; }
+          if (new Set(names).size !== names.length) { showToast("名字不能重複，不然還是分不出來"); return; }
+          const others = buildGraphIndex();
+          const used = names.find((x) => (others.termsByLabel[x] || others.termsByCode[x] || []).some((id) => !group.defs.some((n) => n.id === id)));
+          if (used) { showToast(`「${used}」已經是別的代號，請換一個名字`); return; }
+        }
+        state.recordCtx.busy = true;
+        const btn = document.getElementById("record-submit");
+        btn.disabled = true;
+        btn.textContent = "寫入中…";
+        let fresh = null;
+        if (mine) {
+          const slug = makeSlug(group.term, "");
+          const sample = base || group.defs[0];
+          fresh = {
+            id: freshId(slug ? `term-${slug}` : `term-${getTimestampPrefix()}`, buildGraphIndex().nodeMap), kind: "topic", parents: [...(sample.parents || [DICT_ROOT_ID])],
+            title: fieldVal("own-title") || group.term, status: "exploring", author: "me", summary: def, tags: [], body: "",
+            term: group.term, series: sample.series || "", scope: cleanShort(fieldVal("own-scope"), 300), def_by: "me", def_at: recentFullTime(Date.now()),
+            ...(base ? { sources: [base.id] } : {})
+          };
+        }
+        const keep = keptIds.map((id) => ({ id, label: label(id) })).concat(fresh ? [{ id: fresh.id, label: ownLabel }] : []);
+        const retire = group.defs.filter((n) => !keptIds.includes(n.id)).map((n) => {
+          const v = form.querySelector(`[data-goto="${n.id}"]`).value;
+          return { id: n.id, to: v === "none" ? [] : v === "all" ? keep.map((k) => k.id) : v === "own" ? [fresh.id] : [v] };
+        });
+        const wasOpen = group.open;
+        const ok = await saveDecisions([{ group, keep, retire, fresh, text: fieldVal("decide-text") }], `${group.term} 已定案：留 ${keep.length} 個，停用 ${retire.length} 個`);
+        if (!ok) { state.recordCtx.busy = false; btn.disabled = false; sync(); return; }
+        closeRecordModal();
+        if (wasOpen) openNextGroup(group.key);
+        render();
+        if (state.dictOpen) scrollToGroup(state.dictOpen);
+      });
+      const form = document.getElementById("record-body").querySelector("form");
+      const show = (el, on) => el.classList.toggle("hidden", !on);
+      const sync = () => {
+        const kept = group.defs.filter((n) => form.querySelector(`[data-keep="${n.id}"]`).checked);
+        const mine = document.getElementById("own-on").checked;
+        const total = kept.length + (mine ? 1 : 0);
+        show(document.getElementById("own-fields"), mine);
+        show(document.getElementById("own-fields").querySelector('[data-when="named"]'), total > 1);
+        group.defs.forEach((n) => {
+          const row = form.querySelector(`[data-decide-row="${n.id}"]`);
+          const on = kept.includes(n);
+          show(row.querySelector('[data-when="named"]'), on && total > 1);
+          show(row.querySelector('[data-when="retired"]'), !on);
+          const sel = row.querySelector("select");
+          const old = sel.value;
+          const far = n.suggest_to && !group.defs.some((d) => d.id === n.suggest_to) ? own(g.nodeMap, n.suggest_to) : null;
+          const options = [
+            ...(mine ? [["own", "我自己寫的定義"]] : []),
+            ...kept.map((k) => [k.id, `${k.title}（${k.series || k.term}）`]),
+            ...(total > 1 ? [["all", "留下來的每一個"]] : []),
+            ...(far ? [[far.id, `${far.term}「${far.title}」`]] : []),
+            ["none", "不指向別處，只停用"]
+          ];
+          sel.innerHTML = options.map(([v, t]) => `<option value="${escapeHtml(v)}">${escapeHtml(t)}</option>`).join("");
+          const has = (v) => options.some((o) => o[0] === v);
+          const near = kept.find((k) => k.series === n.series) || kept.find((k) => n.def_lib && k.def_lib === n.def_lib);
+          const wanted = sel.dataset.touched && has(old) ? old : has(n.suggest_to) ? n.suggest_to : near ? near.id : total > 1 ? "all" : options[0][0];
+          sel.value = wanted;
+        });
+        document.getElementById("record-submit").textContent = `定案：留 ${total} 個，停用 ${group.defs.length - kept.length} 個`;
+      };
+      form.addEventListener("change", (e) => { if (e.target.matches("select")) e.target.dataset.touched = "1"; sync(); });
+      sync();
+    }
+    // Codes that only happen to look alike: the suggested names for all of them, to check in one look and save in one go.
+    function openNameAllModal() {
+      const g = buildGraphIndex();
+      const groups = termGroups(g).filter((x) => x.open && x.onlyNames);
+      state.recordCtx = { busy: false };
+      openRecordModal(`${groups.length} 個同號的代號，加名稱區分`, `
+        <form class="space-y-3">
+          <p class="text-[11px] text-slate-400 leading-relaxed">每一個定義都保留，用下面的名字區分。名字可以直接改；不想一起處理的代號，把勾拿掉。</p>
+          ${groups.map((x) => `
+            <fieldset data-name-group="${escapeHtml(x.key)}" class="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 space-y-1.5">
+              <label class="flex items-center gap-2 text-sm font-mono font-semibold text-slate-100 cursor-pointer"><input type="checkbox" data-include checked class="accent-amber-400" />${escapeHtml(x.term)}</label>
+              ${x.defs.map((n) => `
+                <div class="grid grid-cols-2 gap-2 items-center">
+                  <input type="text" maxlength="40" data-name="${escapeHtml(n.id)}" value="${escapeHtml(n.suggest_label || n.term)}" class="${FIELD_CLS} font-mono" />
+                  <span class="text-[11px] text-slate-400 leading-snug break-words">${escapeHtml(n.title === n.term ? n.summary : n.title)}</span>
+                </div>`).join("")}
+            </fieldset>`).join("")}
+          <button id="record-submit" type="submit" class="${SUBMIT_CLS}">照這些名字定案</button>
+        </form>`, async (form) => {
+        if (state.recordCtx.busy) return;
+        const plans = [];
+        for (const x of groups) {
+          const box = form.querySelector(`[data-name-group="${CSS.escape(x.key)}"]`);
+          if (!box.querySelector("[data-include]").checked) continue;
+          const keep = x.defs.map((n) => ({ id: n.id, label: cleanShort(box.querySelector(`[data-name="${n.id}"]`).value, 40) }));
+          if (keep.some((k) => !k.label) || new Set(keep.map((k) => k.label.toLowerCase())).size !== keep.length) { showToast(`${x.term} 的名字有空白或重複`); return; }
+          plans.push({ group: x, keep, retire: [] });
+        }
+        if (!plans.length) { showToast("沒有勾選任何代號"); return; }
+        state.recordCtx.busy = true;
+        const btn = document.getElementById("record-submit");
+        btn.disabled = true;
+        btn.textContent = "寫入中…";
+        if (!await saveDecisions(plans, `${plans.length} 個代號已加上名稱區分`)) { state.recordCtx.busy = false; btn.disabled = false; btn.textContent = "照這些名字定案"; return; }
+        closeRecordModal();
+        openNextGroup("");
+        render();
+        window.scrollTo(0, 0);
+      });
+    }
+
+    // ---------------------------------------------------------------- dictionary: import
+    // One JSON file: { format: "commit-verse-dictionary", version: 1, title, author, entries: [{ id, term, series, title, definition, scope, body,
+    // def_by, def_at, def_basis, def_lib, sources, suggest, suggest_label, suggest_to, suggest_note }] }. It is read from imports/ in the notes repo, or picked or pasted.
+    // Everything comes in undecided: a status in the file is ignored. An entry whose id is already here is left alone.
+    function readImport(text) {
+      let doc;
+      try { doc = JSON.parse(text); } catch { throw new Error("這不是有效的 JSON 檔"); }
+      if (!doc || doc.format !== "commit-verse-dictionary" || !Array.isArray(doc.entries)) throw new Error("這不是辭典匯入檔（format 要是 commit-verse-dictionary）");
+      if (doc.entries.length > 3000) throw new Error("一次最多匯入 3000 筆");
+      const seen = new Set();
+      const problems = [];
+      const raw = cleanShort(doc.author, 40);
+      const author = /^[A-Za-z0-9._-]+$/.test(raw) && getAuthor({ author: raw }) !== "me" ? getAuthor({ author: raw }) : "ai";
+      const entries = [];
+      doc.entries.forEach((x, i) => {
+        const id = cleanShort(x && x.id, 120);
+        const fields = recordNodeFields({ ...(x || {}), case_id: "" });
+        const where = `第 ${i + 1} 筆${fields.term ? `（${fields.term}）` : ""}`;
+        if (!ID_RE.test(id)) { problems.push(`${where}：缺少可用的 id`); return; }
+        if (!fields.term) { problems.push(`${where}：缺少代號`); return; }
+        if (seen.has(id)) { problems.push(`${where}：id 重複`); return; }
+        seen.add(id);
+        entries.push({
+          id, kind: "topic", parents: [DICT_ROOT_ID], title: cleanShort(x.title, 200) || fields.term, status: "exploring", author,
+          summary: cleanShort(x.definition, 2000), tags: [], body: typeof x.body === "string" ? x.body.trim().slice(0, 20000) : "", ...fields
+        });
+      });
+      return { title: cleanShort(doc.title, 80) || "等級辭典", entries, problems };
+    }
+    function importPreview(doc, g) {
+      const fresh = doc.entries.filter((n) => !own(g.nodeMap, n.id));
+      const codes = {};
+      g.nodes.filter(isTermNode).concat(fresh).forEach((n) => { const k = n.term.toLowerCase(); (codes[k] = codes[k] || []).push(n); });
+      const touched = [...new Set(fresh.map((n) => n.term.toLowerCase()))].map((k) => codes[k]);
+      const contested = touched.filter((list) => list.length > 1);
+      return {
+        fresh, already: doc.entries.length - fresh.length, codes: touched.length,
+        choose: contested.filter((list) => !list.every((n) => n.suggest === "keep")).map((list) => list[0].term),
+        names: contested.filter((list) => list.every((n) => n.suggest === "keep")).map((list) => list[0].term),
+        blank: touched.filter((list) => list.every((n) => !n.summary)).map((list) => list[0].term)
+      };
+    }
+    // The newest file in imports/ is read once the dictionary is opened, to know whether it still has anything new.
+    async function loadImportFile() {
+      const f = state.importFiles.slice().sort((a, b) => a.path.localeCompare(b.path)).pop();
+      if (!f || (state.importDoc && state.importDoc.sha === f.sha)) return;
+      state.importDoc = { sha: f.sha, path: f.path, loading: true };
+      try {
+        let text = await repoCache.get("blobs", f.sha);
+        if (text === undefined) {
+          text = base64ToUtf8((await ghRequest(`/git/blobs/${f.sha}`)).content);
+          await repoCache.put("blobs", f.sha, text);
+        }
+        state.importDoc = { sha: f.sha, path: f.path, ...readImport(text) };
+      } catch (err) {
+        state.importDoc = { sha: f.sha, path: f.path, error: err.message };
+      }
+      if (state.tab === "dict" && !state.currentNodeId) render();
+    }
+    function openImportModal(ready) {
+      state.recordCtx = { busy: false, doc: ready || null };
+      const list = (label, codes, cls) => (codes.length ? `
+        <div class="space-y-1">
+          <div class="text-[11px] text-slate-400">${label}（${codes.length}）</div>
+          <div class="flex flex-wrap gap-1">${codes.map((c) => `<span class="font-mono text-[11px] px-1.5 py-0.5 rounded border ${cls}">${escapeHtml(c)}</span>`).join("")}</div>
+        </div>` : "");
+      const draw = () => {
+        const doc = state.recordCtx.doc;
+        const p = doc ? importPreview(doc, buildGraphIndex()) : null;
+        openRecordModal("匯入辭典", doc ? `
+          <form id="import-preview" class="space-y-3">
+            <p class="text-xs text-slate-200 leading-relaxed">會加入 <span id="import-count" class="font-semibold">${p.fresh.length}</span> 筆定義，共 ${p.codes} 個代號${p.already ? `；另外 ${p.already} 筆已經在辭典裡，不會動` : ""}。</p>
+            <p class="text-[11px] text-slate-400 leading-relaxed">全部以「待裁決」進來，不會替你決定任何一個。${isGitHubConfigured() ? "一次寫成一筆提交，要退回也只要退這一筆。" : "現在沒有連上 repo，會先存在這個瀏覽器。"}</p>
+            ${list("意思互相衝突，匯入後要你選", p.choose, "border-amber-400/40 bg-amber-500/10 text-amber-200")}
+            ${list("只是同號，加個名稱就能分開", p.names, "border-sky-400/40 bg-sky-500/15 text-sky-200")}
+            ${list("用到但沒有寫定義", p.blank, "border-slate-700 text-slate-300")}
+            ${doc.problems.length ? `<p class="text-[11px] text-rose-300 leading-relaxed">${doc.problems.length} 筆格式不對，會略過：${escapeHtml(doc.problems.slice(0, 5).join("；"))}</p>` : ""}
+            <button id="record-submit" type="submit" ${p.fresh.length ? "" : "disabled"} class="${SUBMIT_CLS}">${p.fresh.length ? `匯入 ${p.fresh.length} 筆` : "沒有新的可以匯入"}</button>
+            <button type="button" id="import-other" class="w-full text-xs py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 transition">改用別的檔案</button>
+          </form>` : `
+          <form class="space-y-3">
+            <p class="text-[11px] text-slate-400 leading-relaxed">選一個辭典匯入檔（.json），或把內容貼進來。下一步會先列出有哪些衝突，按了匯入才會寫入。</p>
+            <input id="import-file" type="file" accept=".json,application/json" class="${FIELD_CLS}" />
+            <textarea id="import-text" rows="6" placeholder="或把 JSON 貼在這裡" class="${FIELD_CLS} font-mono leading-relaxed"></textarea>
+            <button id="record-submit" type="submit" class="${SUBMIT_CLS}">看看內容</button>
+          </form>`, async () => {
+          if (state.recordCtx.busy) return;
+          if (!doc) {
+            const file = document.getElementById("import-file").files[0];
+            try {
+              state.recordCtx.doc = readImport(file ? await file.text() : document.getElementById("import-text").value);
+            } catch (err) { showToast(err.message); return; }
+            draw();
+            return;
+          }
+          state.recordCtx.busy = true;
+          const btn = document.getElementById("record-submit");
+          btn.disabled = true;
+          btn.textContent = "寫入中…";
+          const g = buildGraphIndex();
+          const nodes = importPreview(doc, g).fresh;
+          if (!own(g.nodeMap, DICT_ROOT_ID)) nodes.unshift({ id: DICT_ROOT_ID, kind: "project", parents: [], title: doc.title, status: "active", author: "me", summary: "各種等級、分類、縮寫及代號。", tags: [], body: "" });
+          const res = await commitTogether({ nodes });
+          if (!res.ok) {
+            showToast(`沒有匯入：${res.error}`);
+            state.recordCtx.busy = false;
+            draw();
+            return;
+          }
+          showToast(res.error ? `GitHub 寫入失敗（${res.error}），已先存在本機` : `已匯入 ${nodes.filter(isTermNode).length} 筆`);
+          closeRecordModal();
+          state.dictFilter = "";
+          state.dictQuery = "";
+          openNextGroup("");
+          render();
+          window.scrollTo(0, 0);
+        });
+        const other = document.getElementById("import-other");
+        if (other) other.addEventListener("click", () => { state.recordCtx.doc = null; draw(); });
+      };
+      draw();
+    }
+
+    // ---------------------------------------------------------------- dictionary: the page
+    function dictOverview(groups, g) {
+      const open = groups.filter((x) => x.open);
+      const done = groups.length - open.length;
+      const chip = (x) => `
+        <button type="button" data-jump-group="${escapeHtml(x.key)}" title="${escapeHtml(x.defs.map((n) => n.title).join("／"))}"
+          class="font-mono text-[11px] px-2 py-1 rounded-lg border transition ${state.dictOpen === x.key ? "ring-1 ring-white/20" : ""} ${!x.open ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" : x.onlyNames ? "border-sky-400/40 bg-sky-500/15 text-sky-200" : "border-amber-400/40 bg-amber-500/10 text-amber-200"}">${escapeHtml(x.term)}<span class="opacity-60"> ${x.open ? `×${x.defs.length}` : "✓"}</span></button>`;
+      const line = (label, list) => (list.length ? `
+        <div class="space-y-1.5">
+          <div class="text-[11px] text-slate-400">${label}</div>
+          <div class="flex flex-wrap gap-1.5">${list.map(chip).join("")}</div>
+        </div>` : "");
+      return `
+        <div id="dict-overview" class="rounded-2xl border border-slate-800 bg-slate-900/60 p-3 space-y-3">
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2 text-xs">
+              <span id="dict-left" class="font-semibold text-slate-100">${open.length ? `還有 ${open.length} 個代號要處理` : "衝突都處理完了"}</span>
+              <span class="ml-auto text-[11px] text-slate-400">${done} / ${groups.length} 已定案</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-400" style="width:${groups.length ? Math.round((done / groups.length) * 100) : 0}%"></div></div>
+          </div>
+          ${line("意思互相衝突", groups.filter((x) => !x.onlyNames))}
+          ${line("只是同號", groups.filter((x) => x.onlyNames))}
+        </div>`;
+    }
+
+    // ---------------------------------------------------------------- dictionary: adding one code by hand
     function openTermModal() {
       state.recordCtx = { busy: false };
       openRecordModal("新增代號", `
@@ -5732,47 +6482,86 @@
     function renderDictView(g) {
       const all = g.nodes.filter(isTermNode);
       const q = state.dictQuery.trim().toLowerCase();
-      const shown = all.filter((n) => !q || `${n.term} ${n.series || ""} ${n.title} ${n.summary || ""} ${n.scope || ""} ${n.body || ""}`.toLowerCase().includes(q));
+      const groups = termGroups(g);
+      const open = groups.filter((x) => x.open);
+      const done = groups.filter((x) => !x.open);
+      const blank = all.filter((n) => isUndefinedTerm(n) && termStatusOf(n, g) !== "retired" && !(g.termsByCode[n.term.toLowerCase()] || []).some((id) => !isUndefinedTerm(g.nodeMap[id])));
+      const filter = state.dictFilter || (open.length ? "todo" : "all");
+      const byGroup = !q && (filter === "todo" || filter === "done");
+      const shown = q ? all.filter((n) => `${n.term} ${termLabelOf(n, g)} ${n.series || ""} ${n.title} ${n.summary || ""} ${n.scope || ""} ${n.body || ""}`.toLowerCase().includes(q))
+        : filter === "undefined" ? blank : all;
       const bySeries = {};
-      shown.forEach((n) => { const s = n.series || "其他"; (bySeries[s] = bySeries[s] || []).push(n); });
+      if (!byGroup) shown.forEach((n) => { const s = n.series || "其他"; (bySeries[s] = bySeries[s] || []).push(n); });
       const seriesNames = Object.keys(bySeries).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-      // "in dispute" means: the same code has more than one definition that has not been retired
-      const live = (code) => (g.termsByCode[String(code).toLowerCase()] || []).filter((id) => termStatusOf(g.nodeMap[id], g) !== "retired");
+      const openKeys = new Set(open.map((x) => x.key));
+      const filterButton = (key, label, count) => `
+        <button type="button" data-dict-filter="${key}" class="text-[11px] px-2.5 py-1 rounded-lg border ${!q && filter === key ? "bg-slate-800 border-slate-600 text-slate-100" : "border-slate-800 text-slate-500"}">${label} ${count}</button>`;
+      const section = (label, list, extra) => (list.length ? `
+        <div class="space-y-2">
+          <div class="flex items-center gap-2 flex-wrap px-1"><h3 class="text-xs font-semibold text-slate-300">${label}（${list.length}）</h3>${extra || ""}</div>
+          ${list.map((x) => groupRow(x, g)).join("")}
+        </div>` : "");
+      const found = state.importDoc && state.importDoc.entries && state.importFiles.some((f) => f.sha === state.importDoc.sha) ? importPreview(state.importDoc, g).fresh.length : 0;
       return `
         <div id="dict-view" class="px-3 py-4 space-y-3">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <i data-lucide="book-a" class="w-4 h-4 text-cyan-300"></i>
             <h2 id="dict-title" class="text-sm font-semibold text-slate-100">${escapeHtml((own(g.nodeMap, DICT_ROOT_ID) && g.nodeMap[DICT_ROOT_ID].title) || "等級辭典")}</h2>
-            <span class="text-[11px] text-slate-500">${all.length} 筆</span>
-            <button type="button" id="btn-new-term" class="ml-auto inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i>新增代號</button>
+            <span class="text-[11px] text-slate-500">${Object.keys(g.termsByCode).length} 個代號，${all.length} 筆定義</span>
+            <span class="ml-auto inline-flex gap-1.5">
+              <button type="button" id="btn-import-terms" class="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-xl border border-slate-700 text-slate-200 hover:bg-slate-800 transition"><i data-lucide="download" class="w-3.5 h-3.5"></i>匯入</button>
+              <button type="button" id="btn-new-term" class="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i>新增代號</button>
+            </span>
           </div>
+          ${found ? `
+            <button type="button" id="btn-import-ready" class="w-full text-left rounded-2xl border border-cyan-500/30 bg-cyan-500/15 p-3 text-xs text-cyan-300 leading-relaxed">
+              <span class="block font-semibold text-slate-100">有 ${found} 筆定義等著匯入</span>來自筆記 repo 的 ${escapeHtml(state.importDoc.path)}，按這裡先看內容。
+            </button>` : ""}
+          ${state.importDoc && state.importDoc.error ? `<p class="text-[11px] text-rose-300 px-1">${escapeHtml(state.importDoc.path)} 讀不進來：${escapeHtml(state.importDoc.error)}</p>` : ""}
+          ${groups.length && !q ? dictOverview(groups, g) : ""}
           <input id="dict-search" type="search" value="${escapeHtml(state.dictQuery)}" placeholder="搜尋代號、系列、定義、適用範圍" class="${FIELD_CLS}" />
+          ${all.length ? `
+            <div class="flex flex-wrap gap-1.5">
+              ${groups.length ? filterButton("todo", "要處理", open.length) + filterButton("done", "已定案", done.length) : ""}
+              ${blank.length ? filterButton("undefined", "沒有定義", blank.length) : ""}
+              ${filterButton("all", "全部", all.length)}
+            </div>` : ""}
           <div id="dict-list" class="space-y-4">
+            ${byGroup && filter === "todo" ? `
+              ${section("意思互相衝突", open.filter((x) => !x.onlyNames))}
+              ${section("只是同號，加個名稱就能分開", open.filter((x) => x.onlyNames), open.filter((x) => x.onlyNames).length > 1 ? `<button type="button" id="btn-name-all" class="ml-auto text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${SUGGEST_CLS} hover:bg-slate-800 transition">照建議的名稱一次分開</button>` : "")}
+              ${open.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有要處理的代號了。</p>`}` : ""}
+            ${byGroup && filter === "done" ? (done.length ? section("已定案", done) : `<p class="text-[11px] text-slate-500 px-1 py-4">還沒有定案的代號。</p>`) : ""}
             ${seriesNames.map((s) => `
               <section data-dict-series="${escapeHtml(s)}" class="space-y-1.5">
                 <h3 class="text-[11px] font-semibold text-slate-400 px-1">${escapeHtml(s)} 系列（${bySeries[s].length}）</h3>
                 ${bySeries[s].sort((a, b) => String(a.term).localeCompare(String(b.term), undefined, { numeric: true })).map((n) => {
-                  const rivals = live(n.term).length;
-                  const sources = (g.linksFrom[n.id] || []).length;
+                  const rivals = openKeys.has(n.term.toLowerCase()) && termStatusOf(n, g) !== "retired" ? termGroup(n.term, g).live.length : 0;
+                  const sources = (g.linksFrom[n.id] || []).length + (n.sources || []).length;
+                  const label = termLabelOf(n, g);
+                  // nothing to rule on: one definition and no decision needed
+                  const alone = (g.termsByCode[n.term.toLowerCase()] || []).length === 1 && termStatusOf(n, g) === "pending";
                   return `
-                    <div data-dict-row="${escapeHtml(n.id)}" class="rounded-2xl border ${rivals > 1 && termStatusOf(n, g) !== "retired" ? "border-amber-500/40" : "border-slate-800"} bg-slate-900/60 p-3 space-y-1">
+                    <div data-dict-row="${escapeHtml(n.id)}" class="rounded-2xl border ${rivals ? "border-amber-500/40" : "border-slate-800"} bg-slate-900/60 p-3 space-y-1 def-row">
                       <div class="flex items-center gap-2 flex-wrap">
-                        <span class="font-mono text-sm font-semibold text-slate-100">${escapeHtml(n.term)}</span>
+                        <span class="font-mono text-sm font-semibold text-slate-100">${escapeHtml(label || n.term)}</span>
+                        ${label && label.toLowerCase() !== n.term.toLowerCase() ? `<span class="text-[11px] text-slate-500">代號 ${escapeHtml(n.term)}</span>` : ""}
                         ${n.title && n.title !== n.term ? `<span class="text-xs text-slate-200">${escapeHtml(n.title)}</span>` : ""}
-                        ${termChip(n, g)}
-                        ${rivals > 1 && termStatusOf(n, g) !== "retired" ? `<span data-dict-conflict class="text-[10px] px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 text-amber-200">同代號有 ${rivals} 個定義</span>` : ""}
+                        ${alone ? (isUndefinedTerm(n) ? `<span class="text-[10px] px-1.5 py-0.5 rounded border border-rose-400/40 text-rose-300">沒有定義</span>` : "") : termChip(n, g)}
+                        ${rivals ? `<button type="button" data-show-group="${escapeHtml(n.term)}" data-dict-conflict class="text-[10px] px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 text-amber-200">同代號有 ${rivals} 個定義，並排比較</button>` : ""}
                         <span class="ml-auto inline-flex gap-1">
-                          <button type="button" data-dict-edit="${escapeHtml(n.id)}" class="text-[11px] px-2 py-1 rounded-lg border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800">編輯</button>
+                          <button type="button" data-dict-edit="${escapeHtml(n.id)}" class="text-[11px] px-2 py-1 rounded-lg border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800">${isUndefinedTerm(n) ? "補上定義" : "編輯"}</button>
                           <button type="button" data-link-open="${escapeHtml(n.id)}" class="text-[11px] px-2 py-1 rounded-lg border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800">開啟</button>
                         </span>
                       </div>
                       <div class="text-[11px] text-slate-300 leading-relaxed"><span class="text-slate-500">定義：</span>${escapeHtml(n.summary || "（還沒寫）")}</div>
                       ${n.scope ? `<div class="text-[11px] text-slate-400 leading-relaxed"><span class="text-slate-500">適用範圍：</span>${escapeHtml(n.scope)}</div>` : ""}
-                      <div class="text-[10px] text-slate-500">${sources ? `來源與關聯 ${sources} 筆` : "還沒有來源關聯"}</div>
+                      ${isUndefinedTerm(n) && n.body ? `<div class="text-[11px] text-slate-400 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(n.body)}</div>` : ""}
+                      <div class="text-[10px] text-slate-500">${[termOriginText(n), sources ? `來源與關聯 ${sources} 筆` : "還沒有來源關聯"].filter(Boolean).map(escapeHtml).join("｜")}</div>
                     </div>`;
                 }).join("")}
               </section>`).join("")}
-            ${shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">${all.length ? "沒有符合的代號。" : "辭典還是空的。按右上的「新增代號」加第一筆。"}</p>`}
+            ${byGroup || shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">${all.length ? "沒有符合的代號。" : "辭典還是空的。按右上的「新增代號」加第一筆，或用「匯入」一次帶進來。"}</p>`}
           </div>
         </div>`;
     }
@@ -5831,6 +6620,21 @@
       keepTyping("dict-search", "dictQuery");
       const newTerm = document.getElementById("btn-new-term");
       if (newTerm) newTerm.addEventListener("click", openTermModal);
+      const on = (sel, fn) => document.querySelectorAll(`#app-view ${sel}`).forEach((el) => el.addEventListener("click", (e) => { e.stopPropagation(); fn(el); }));
+      on("#btn-import-terms", () => openImportModal(null));
+      on("#btn-import-ready", () => openImportModal(state.importDoc));
+      on("#btn-name-all", openNameAllModal);
+      on("[data-dict-filter]", (el) => { state.dictFilter = el.getAttribute("data-dict-filter"); state.dictQuery = ""; state.dictOpen = ""; render(); });
+      on("[data-toggle-group]", (el) => { const k = el.getAttribute("data-toggle-group"); state.dictOpen = state.dictOpen === k ? "" : k; render(); scrollToGroup(k); });
+      on("[data-jump-group]", (el) => showGroup(el.getAttribute("data-jump-group")));
+      on("[data-show-group]", (el) => showGroup(el.getAttribute("data-show-group")));
+      on("[data-pick-only]", (el) => { if (state.dictBusy) return; el.textContent = "寫入中…"; pickOnly(el.getAttribute("data-pick-only")); });
+      on("[data-reword]", (el) => { const n = buildGraphIndex().nodeMap[el.getAttribute("data-reword")]; if (n) openDecideModal(n.term, "own", n.id); });
+      on("[data-decide]", (el) => openDecideModal(el.getAttribute("data-decide"), el.getAttribute("data-decide-mode")));
+      on("[data-reopen]", (el) => reopenGroup(el.getAttribute("data-reopen")));
+      const markSources = document.querySelector("#app-view [data-mark-sources]");
+      if (markSources) markSources.addEventListener("change", () => { state.dictMarkSources = markSources.checked; });
+      if (state.tab === "dict" && !state.currentNodeId && isGitHubConfigured()) loadImportFile();
       document.querySelectorAll("[data-dict-edit]").forEach((btn) => btn.addEventListener("click", () => openReviseModal(btn.getAttribute("data-dict-edit"))));
     }
 
@@ -7152,7 +7956,7 @@
       const shell = document.getElementById("app-shell");
       if (shell) {
         const isWideGrid = !state.currentNodeId && (state.viewMode === "grid" || (state.viewMode === "graph" && state.tab === "all")) && state.tab !== "cases" && state.tab !== "dict";
-        shell.className = `${isWideGrid ? "max-w-6xl" : "max-w-3xl"} mx-auto min-h-screen flex flex-col pb-24 transition-all`;
+        shell.className = `${isWideGrid || (!state.currentNodeId && state.tab === "dict") ? "max-w-6xl" : "max-w-3xl"} mx-auto min-h-screen flex flex-col pb-24 transition-all`;
       }
       renderHeaderAndBreadcrumb(g);
       const view = document.getElementById("app-view");
