@@ -88,6 +88,87 @@
       .dict-table col.dict-scope { display: table-column; width: 28%; }
       .dict-table td.dict-scope { display: table-cell; }
     }
+    /* Bottom bar: six entries. */
+    .tk-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    /* Task records and the task map. */
+    .tk-chip { flex-shrink: 0; font-size: 10px; line-height: 1.4; font-weight: 600; padding: 1px 6px; border-radius: 6px; border: 1px solid rgb(51 65 85); color: rgb(148 163 184); white-space: nowrap; }
+    .tk-chip-ready { color: #6ee7b7; border-color: rgb(52 211 153 / .45); background: rgb(16 185 129 / .1); }
+    .tk-chip-doing { color: #7dd3fc; border-color: rgb(56 189 248 / .45); background: rgb(14 165 233 / .1); }
+    .tk-chip-blocked { color: #fcd34d; border-color: rgb(251 191 36 / .45); background: rgb(245 158 11 / .1); }
+    .tk-chip-done { color: rgb(148 163 184); background: rgb(30 41 59 / .6); }
+    .tk-chip-cancelled { color: rgb(100 116 139); text-decoration: line-through; }
+    .tk-tag { margin-left: .4rem; font-size: 10px; font-weight: 500; padding: 0 5px; border-radius: 5px; border: 1px dashed rgb(71 85 105); color: rgb(148 163 184); white-space: nowrap; }
+    .tk-row { width: 100%; display: flex; align-items: flex-start; gap: .5rem; text-align: left; padding: .6rem .7rem; border-radius: 1rem; border: 1px solid rgb(30 41 59); background: rgb(15 23 42 / .6); transition: border-color .15s; }
+    .tk-row:hover { border-color: rgb(71 85 105); }
+    .tk-row .tk-chip { margin-top: 2px; }
+    .tk-row-n { flex-shrink: 0; width: 1.1rem; margin-top: 2px; font-size: 10px; color: rgb(100 116 139); text-align: right; font-variant-numeric: tabular-nums; }
+    .tk-row-main { min-width: 0; flex: 1; display: block; }
+    .tk-row-title { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; color: rgb(241 245 249); overflow-wrap: anywhere; }
+    .tk-row-sub { display: block; margin-top: 2px; font-size: 11px; line-height: 1.4; color: rgb(148 163 184); overflow-wrap: anywhere; }
+    .tk-h { font-size: 11px; font-weight: 600; color: rgb(148 163 184); padding: 0 .25rem; margin-bottom: .35rem; }
+    .tk-next { border: 1px solid rgb(52 211 153 / .3); background: rgb(16 185 129 / .05); border-radius: 1rem; padding: .6rem; }
+    .tk-next .tk-row + .tk-row { margin-top: .375rem; }
+    .tk-note { font-size: 11px; line-height: 1.5; color: rgb(148 163 184); padding: 0 .25rem; }
+    .tk-next .tk-note { margin-top: .4rem; }
+    .tk-warn { font-size: 11px; line-height: 1.5; color: #fde68a; border: 1px solid rgb(251 191 36 / .4); background: rgb(245 158 11 / .08); border-radius: .75rem; padding: .5rem .7rem; overflow-wrap: anywhere; }
+    .tk-focusbar { display: flex; align-items: center; gap: .5rem; font-size: 11px; color: rgb(199 210 254); border: 1px solid rgb(129 140 248 / .4); background: rgb(99 102 241 / .1); border-radius: .75rem; padding: .4rem .7rem; }
+    .tk-closed > summary { cursor: pointer; font-size: 11px; color: rgb(148 163 184); padding: .25rem; }
+    .tk-select { background: rgb(2 6 23); border: 1px solid rgb(51 65 85); border-radius: .75rem; padding: .5rem .6rem; font-size: 12px; color: rgb(241 245 249); max-width: 45%; }
+    .tk-select.w-full { max-width: none; }
+    .tk-wrap { overflow: auto; max-height: 72vh; border: 1px solid rgb(30 41 59); border-radius: 1rem; background: rgb(2 6 23 / .55); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    .tk-canvas { position: relative; }
+    .tk-canvas svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+    .tk-edge { fill: none; stroke-width: 1.6; }
+    .tk-edge-open { stroke: #fbbf24; }
+    .tk-edge-met { stroke: #475569; }
+    .tk-edge-soft { stroke: #818cf8; stroke-dasharray: 5 4; stroke-width: 1.3; opacity: .8; }
+    .tk-node { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 8px 6px 9px; text-align: left; border-radius: .75rem; border: 1px solid rgb(51 65 85); border-left-width: 4px; background: rgb(15 23 42); transition: border-color .15s; }
+    .tk-node:hover { border-top-color: rgb(148 163 184); border-right-color: rgb(148 163 184); border-bottom-color: rgb(148 163 184); }
+    .tk-t { font-size: 12px; line-height: 1.25; font-weight: 600; color: rgb(241 245 249); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .tk-s { font-size: 10px; line-height: 1.2; color: rgb(148 163 184); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tk-ready { border-left-color: #34d399; }
+    .tk-doing { border-left-color: #38bdf8; }
+    .tk-blocked { border-left-color: #fbbf24; }
+    .tk-done { border-left-color: #64748b; }
+    .tk-done .tk-t, .tk-cancelled .tk-t { color: rgb(148 163 184); font-weight: 500; }
+    .tk-cancelled { border-left-color: #334155; opacity: .55; }
+    .tk-optional { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; }
+    .tk-focus { box-shadow: 0 0 0 2px rgb(129 140 248); }
+    .tk-legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: 10px; color: rgb(148 163 184); padding: 0 .25rem; }
+    .tk-legend > * { display: inline-flex; align-items: center; gap: .3rem; }
+    .tk-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+    .tk-line { width: 18px; height: 0; border-top: 2px solid; display: inline-block; }
+    .tk-soft-toggle { cursor: pointer; }
+    .tk-field { display: block; }
+    .tk-label { display: flex; align-items: center; gap: .4rem; font-size: 11px; color: rgb(148 163 184); margin-bottom: .25rem; }
+    .tk-hint { font-size: 10px; color: rgb(100 116 139); }
+    .tk-confirmed { font-size: 10px; padding: 0 5px; border-radius: 5px; border: 1px solid rgb(251 191 36 / .5); color: #fde68a; background: rgb(245 158 11 / .12); }
+    .tk-text { font-size: 12px; line-height: 1.6; color: rgb(203 213 225); white-space: pre-wrap; overflow-wrap: anywhere; background: rgb(2 6 23 / .7); border: 1px solid rgb(30 41 59); border-radius: .75rem; padding: .55rem .7rem; }
+    .tk-pills { display: flex; flex-direction: column; gap: .3rem; }
+    .tk-pill { display: flex; align-items: center; gap: .45rem; text-align: left; font-size: 12px; color: rgb(226 232 240); border: 1px solid rgb(30 41 59); background: rgb(15 23 42 / .7); border-radius: .65rem; padding: .35rem .55rem; }
+    .tk-pill > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+    button.tk-pill:hover { border-color: rgb(71 85 105); }
+    .tk-pill-gone { color: #fde68a; border-style: dashed; }
+    .tk-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .tk-actions-foot { padding-top: .6rem; border-top: 1px solid rgb(30 41 59); }
+    .tk-act { font-size: 12px; font-weight: 500; padding: .4rem .75rem; border-radius: .75rem; border: 1px solid rgb(51 65 85); background: rgb(30 41 59); color: rgb(226 232 240); transition: background-color .15s; }
+    .tk-act:hover { background: rgb(51 65 85); }
+    .tk-act:disabled { opacity: .5; }
+    .tk-act-main { background: #f59e0b; border-color: #f59e0b; color: #0f172a; font-weight: 700; }
+    .tk-act-main:hover { background: #fbbf24; }
+    .tk-act-danger { margin-left: auto; color: #fda4af; background: transparent; border-color: rgb(244 63 94 / .35); }
+    .tk-act-danger:hover { background: rgb(244 63 94 / .12); }
+    .tk-nodelink { width: 100%; display: flex; align-items: center; gap: .45rem; text-align: left; font-size: 12px; color: rgb(165 243 252); border: 1px solid rgb(34 211 238 / .3); background: rgb(6 182 212 / .07); border-radius: .75rem; padding: .45rem .65rem; }
+    .tk-two { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .6rem; }
+    .tk-check { display: flex; align-items: flex-start; gap: .4rem; font-size: 11px; line-height: 1.4; color: rgb(148 163 184); margin-top: .3rem; cursor: pointer; }
+    .tk-check input { margin-top: 2px; }
+    .tk-pick { border: 1px solid rgb(51 65 85); border-radius: .75rem; padding: .5rem .65rem; background: rgb(2 6 23 / .6); }
+    .tk-pick > summary { cursor: pointer; display: flex; align-items: center; gap: .5rem; font-size: 12px; color: rgb(226 232 240); }
+    .tk-pick-count { margin-left: auto; font-size: 11px; color: rgb(165 180 252); }
+    .tk-pick-list { margin-top: .5rem; max-height: 11rem; overflow-y: auto; display: flex; flex-direction: column; gap: .15rem; }
+    .tk-pick-list label { display: flex; align-items: center; gap: .5rem; font-size: 12px; color: rgb(203 213 225); padding: .3rem .25rem; border-radius: .5rem; cursor: pointer; }
+    .tk-pick-list label:hover { background: rgb(30 41 59 / .7); }
+    .tk-pick-list label[hidden] { display: none; }
     @media (prefers-reduced-motion: reduce) { .rfx::before, .rfx::after { animation: none !important; } }
   </style>
 </head>
@@ -143,7 +224,7 @@
 
   <!-- Bottom Navigation (with Center/Right '+' Action Button opening Bottom Sheet) -->
   <nav class="fixed bottom-0 left-0 right-0 z-30 bg-[#0b1120]/95 backdrop-blur-md border-t border-slate-800/90">
-    <div class="max-w-3xl mx-auto grid grid-cols-5 items-center">
+    <div class="max-w-3xl mx-auto tk-nav items-center">
       <button id="nav-roots" type="button" class="py-2.5 flex flex-col items-center gap-1 text-[11px] font-medium transition">
         <i data-lucide="folder-tree" class="w-5 h-5"></i>
         <span>根專案</span>
@@ -151,6 +232,10 @@
       <button id="nav-all" type="button" class="py-2.5 flex flex-col items-center gap-1 text-[11px] font-medium transition">
         <i data-lucide="git-fork" class="w-5 h-5"></i>
         <span>全部節點</span>
+      </button>
+      <button id="nav-tasks" type="button" class="py-2.5 flex flex-col items-center gap-1 text-[11px] font-medium transition">
+        <i data-lucide="waypoints" class="w-5 h-5"></i>
+        <span>任務</span>
       </button>
       <button id="nav-cases" type="button" class="py-2.5 flex flex-col items-center gap-1 text-[11px] font-medium transition">
         <i data-lucide="gavel" class="w-5 h-5"></i>
@@ -410,6 +495,14 @@
           body: "【優點】不打斷閱讀、負擔小、容易持續。\n【缺點】細節容易漏掉，需要搭配畫線的原文回查。"
         }
       ],
+      // Sample task records for the demo. Each is tied to one of the sample nodes above.
+      tasks: [
+        { id: "pick-brew-method", title: "決定沖煮方式", node: "brew-method", state: "done", goal: "在法式濾壓和手沖之間選一種當家裡的日常做法", acceptance: "寫下選了哪一種和理由", confirmed: ["goal"], updated_by: "me" },
+        { id: "buy-brewing-gear", title: "採購沖煮器材", node: "brewing-gear", state: "doing", hard_deps: ["pick-brew-method"], goal: "把選定做法需要的器材買齊", acceptance: "清單上的器材都到貨", updated_by: "me" },
+        { id: "clear-coffee-corner", title: "清出咖啡角的位置", node: "home-coffee-corner", state: "todo", goal: "騰出一塊放得下器材的檯面", acceptance: "檯面淨空，旁邊有插座", updated_by: "me" },
+        { id: "setup-coffee-corner", title: "擺設並試沖第一壺", node: "home-coffee-corner", state: "todo", hard_deps: ["buy-brewing-gear", "clear-coffee-corner"], goal: "把器材擺好，照配方沖一次", acceptance: "沖出一壺能喝的咖啡，並記下要調整的地方", updated_by: "me" },
+        { id: "pack-camping-brew-kit", title: "整理露營用的沖煮包", node: "weekend-camping-kit", state: "todo", hard_deps: ["buy-brewing-gear"], after: ["setup-coffee-corner"], optional: true, goal: "挑出露營也用得到的器材，裝成一包", acceptance: "一個袋子裝得下，清單貼在袋子上", updated_by: "me" }
+      ],
       logs: [
         {
           id: "20260105-0950-brew-method-me-current-route",
@@ -493,7 +586,9 @@
       recentPanel: "dag_recent_panel_v1", // folded or not, which filter, and the newest write already seen
       libraries: "dag_libraries_v1", // other knowledge bases: display name and the address used to jump to one of their nodes
       fieldDesk: "dag_fielddesk_v1", // address of the user's own FieldDesk, so a work order can be handed to it in a link
-      skill: "dag_skill_v1" // demo: the SKILL.md text kept in this browser; connected: our own last write, until the repo listing catches up
+      skill: "dag_skill_v1", // demo: the SKILL.md text kept in this browser; connected: our own last write, until the repo listing catches up
+      tasks: "dag_tasks_v1", // demo only: task records kept in this browser, { [id]: file text }; null means "the sample ones"
+      taskView: "dag_task_view_v1" // list or map
     };
 
     // Per-repo local state: drafts and overrides made against one repo never leak into another, or into the demo.
@@ -542,7 +637,7 @@
 
     const state = {
       // No repo connected: demo data. Connected: filled from the repo by bootData().
-      staticData: storageNs === "demo" ? JSON.parse(JSON.stringify(INITIAL_DATA)) : { nodes: [], logs: [] },
+      staticData: storageNs === "demo" ? JSON.parse(JSON.stringify(INITIAL_DATA)) : { nodes: [], logs: [], tasks: [] },
       dataStatus: storageNs === "demo" ? "demo" : "loading", // demo | loading | ok | offline | error
       dataError: "",
       repoWarnings: [],
@@ -613,6 +708,15 @@
       linkDeleteArm: null,
       recordCtx: null,
       reviseCtx: null,
+      demoTasks: loadJsonStorage(STORAGE_KEYS.tasks, null),
+      taskView: loadJsonStorage(STORAGE_KEYS.taskView, "list") === "map" ? "map" : "list",
+      taskFilter: "",      // "" = all; ready | doing | blocked | done | cancelled
+      taskScope: "",       // "" = every task; a root project id; "-" = tasks not tied to a node
+      taskQuery: "",
+      taskFocus: "",       // a task id: only it, what it waits for and what waits for it
+      taskSoftLines: true, // draw scheduling preferences on the map
+      taskBusy: false,
+      taskDeleteArm: "",
       composeTab: "owner-note",  // 'owner-note' | 'paste-ai'
       composeTargetType: "log",  // 'node' | 'log'
       composeDefaultParent: "",
@@ -1013,6 +1117,7 @@
       const base = { _path: path, _sha: sha || "", _raw: raw };
       const str = (v, d = "") => (v === null || v === undefined || Array.isArray(v)) ? d : String(v);
       const tags = Array.isArray(meta.tags) ? meta.tags.map((t) => String(t)) : [];
+      if (path.startsWith("tasks/")) return { kind: "task", item: { ...base, ...taskFromMeta(id, meta, body) } };
       if (path.startsWith("nodes/")) {
         const parents = cleanIdList(meta.parents);
         const kind = !parents.length ? "project" : (["topic", "approach"].includes(meta.kind) ? meta.kind : "topic");
@@ -1136,7 +1241,7 @@
           }
         }
         listing = (tree.tree || [])
-          .filter((e) => e.type === "blob" && /^(nodes|logs)\/[^/]+\.md$/.test(e.path))
+          .filter((e) => e.type === "blob" && /^(nodes|logs|tasks)\/[^/]+\.md$/.test(e.path))
           .map((e) => ({ path: e.path, sha: e.sha }));
         state.importFiles = (tree.tree || []).filter((e) => e.type === "blob" && /^imports\/[^/]+\.json$/.test(e.path)).map((e) => ({ path: e.path, sha: String(e.sha) }));
         const categoryEntry = (tree.tree || []).find((e) => e.type === "blob" && e.path === DICT_CATEGORIES_PATH);
@@ -1234,21 +1339,23 @@
 
       const nodes = [];
       const logs = [];
+      const tasks = [];
       const warnings = Object.keys(problems).map((p) => `${p}：讀取失敗（${problems[p].message}）`);
       const seenNode = new Set();
       const seenLog = new Set();
+      const seenTask = new Set();
       listing.slice().sort((a, b) => a.path.localeCompare(b.path)).forEach((f) => {
         if (!texts.has(f.path)) return;
         try {
           const parsed = parseRepoFile(f.path, texts.get(f.path), f.sha);
-          const seen = parsed.kind === "node" ? seenNode : seenLog;
+          const seen = parsed.kind === "node" ? seenNode : parsed.kind === "task" ? seenTask : seenLog;
           if (seen.has(parsed.item.id)) {
             warnings.push(`${f.path}：id「${parsed.item.id}」重複，已略過`);
             problems[f.path] = { type: "dup", message: `id「${parsed.item.id}」和另一個檔案重複，已略過` };
             return;
           }
           seen.add(parsed.item.id);
-          (parsed.kind === "node" ? nodes : logs).push(parsed.item);
+          (parsed.kind === "node" ? nodes : parsed.kind === "task" ? tasks : logs).push(parsed.item);
         } catch (err) {
           warnings.push(`${f.path}：${err.message}`);
           problems[f.path] = { type: "parse", message: err.message };
@@ -1265,7 +1372,7 @@
       logs.forEach((lg) => {
         if (!seenNode.has(lg.target_node_id)) warnings.push(`${lg._path}：找不到目標節點 ${lg.target_node_id}`);
       });
-      state.staticData = { nodes, logs };
+      state.staticData = { nodes, logs, tasks };
       applyLoadedSkill(skillSha, skillLoaded);
       state.repoWarnings = warnings;
       state.repoProblems = problems;
@@ -1386,7 +1493,10 @@
       state.deleted = loadDeletedState();
       state.recentWrites = loadJsonStorage(STORAGE_KEYS.recentWrites, []);
       resetRecentState();
-      state.staticData = { nodes: [], logs: [] };
+      state.staticData = { nodes: [], logs: [], tasks: [] };
+      state.demoTasks = loadJsonStorage(STORAGE_KEYS.tasks, null);
+      state.taskFocus = "";
+      state.taskScope = "";
       state.dictCategoryFile = null;
       state.dictCategories = null;
       state.skill = { text: "", sha: "" };
@@ -1422,7 +1532,10 @@
     // What the repo now holds is what the page shows: re-read the written file instead of trusting the form object.
     function adoptRemoteItem(path, markdown, sha) {
       const parsed = parseRepoFile(path, markdown, sha);
-      if (parsed.kind === "node") {
+      if (parsed.kind === "task") {
+        state.staticData.tasks = (state.staticData.tasks || []).filter((t) => t.id !== parsed.item.id);
+        state.staticData.tasks.push(parsed.item);
+      } else if (parsed.kind === "node") {
         state.staticData.nodes = state.staticData.nodes.filter((n) => n.id !== parsed.item.id);
         state.staticData.nodes.push(parsed.item);
       } else {
@@ -2083,6 +2196,7 @@
         `  - 節點本文過時要更新：不要改節點檔案，新增一筆 \`type: revision\` 的紀錄（\`target_node_id\` 指向該節點），\`title\` 寫這次改了什麼，\`summary\` 寫新的摘要，內文寫**整份新的本文**（不是只寫差異）；要改節點標題就加一行 \`node_title\`。作者和目前本文相同時會自動取代、舊版收合；不同時會列為提議，由我決定要不要採用。`,
         `  - 案件、關聯、非最新標記：案件的現況只看案件節點（有 \`case_id\` 的節點）上最新一筆由我寫的裁決，別處不另外記狀態。要讓一個節點或「某一筆紀錄」指向案件、其他筆記、新定義或別的知識庫，新增一筆 \`type: link\` 的紀錄：\`target_node_id\` 填來源所在的節點，\`from\` 填來源（節點 id 或那一筆紀錄的 id），\`to\` 填目標清單（節點 id、紀錄 id、案件編號，或 \`知識庫:節點ID\`），\`relation\` 寫關聯類型，內文寫說明。資料過時就加 \`stale: true\`（只有其中一段過時再加 \`quote\` 貼上那段原文），\`to\` 指向取代它的新定義或新決策；原文不要改。「非最新資料」和「廢案」不同：廢案是案件的狀態。裁決只由我寫；你有建議就寫成一般紀錄掛在案件節點上，不要自己裁決。同一個代號查到不同定義時，各建一筆辭典節點並附來源，不要自己決定哪個正確。`,
         "- **免編時間戳**：`id` 與時間戳由網站貼上時自動生成與去重，你只需提供語意清楚的英文短 slug 或標題即可。",
+        "- **任務紀錄（`tasks/<id>.md`）可以直接修改**：它只放現況（`state`、`hard_deps` 硬依賴、`after` 排程偏好、`related` 一般關聯、目標、交付物、驗收）。發現更好的做法可以直接改依賴與做法；不可改變我確認過的目標原意，也不可降低交付或驗收標準（`confirmed` 列出我確認過的欄位，只有我能改這一欄）。改了目標、交付物或驗收，或把狀態改成 `done`，要同時新增一筆紀錄說明原因或附上證據。「被阻塞」不要寫進檔案，它是從硬依賴算出來的。",
         ""
       ];
     }
@@ -2188,6 +2302,7 @@
         lines.push(`${h} ${n.title} (\`${nid}\` | ${n.kind} | ${n.status} | author: ${getAuthor(n)})${mstr}`);
         lines.push(`- 摘要：${n.summary}`);
         recordContextLines(n, g).forEach((ln) => lines.push(ln));
+        taskContextLines(nid).forEach((ln) => lines.push(ln));
         const revInfo = g.revisions[nid];
         if (revInfo && revInfo.current.log) lines.push(`- 本文版本：第 ${revInfo.history.length + 1} 版（${revInfo.current.author} 更新；舊版已收合，未列出）`);
         if (n.body) lines.push("", n.body);
@@ -2492,6 +2607,11 @@
               有 ${state.deleted.nodes.length} 個節點、${state.deleted.logs.length} 筆紀錄在這個瀏覽器裡被刪除（隱藏）。按右上的「清空暫存」會全部恢復。
             </div>
           ` : ""}
+          ${!isGitHubConfigured() && state.demoTasks ? `
+            <div id="local-tasks-note" class="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-400 leading-relaxed">
+              任務紀錄的變更也只存在這個瀏覽器。按右上的「清空暫存」會回到範例任務。
+            </div>
+          ` : ""}
           ${files.length === 0 ? `
             <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 text-xs text-slate-500">
               ${ghReady ? "沒有待推送的本機暫存。寫入失敗或離線時新增的內容會先放在這裡。" : "目前沒有本機暫存檔。點底部「+ 新增」即可在本機優先模式建立新節點或紀錄。"}
@@ -2635,6 +2755,7 @@
           saveJsonStorage(STORAGE_KEYS.rarityOverrides, state.rarityOverrides);
           saveJsonStorage(STORAGE_KEYS.deleted, state.deleted);
           if (!isGitHubConfigured()) saveJsonStorage(STORAGE_KEYS.skill, null);
+          if (!isGitHubConfigured()) { state.demoTasks = null; saveJsonStorage(STORAGE_KEYS.tasks, null); }
           state.confirmClearLocal = false;
           saveJsonStorage(STORAGE_KEYS.localDrafts, state.localDrafts);
           saveJsonStorage(STORAGE_KEYS.parentOverrides, state.parentOverrides);
@@ -3943,7 +4064,8 @@
       return state.localDrafts.files.length > 0
         || state.deleted.nodes.length > 0
         || state.deleted.logs.length > 0
-        || [state.parentOverrides, state.adoptedOverrides, state.pinOverrides, state.statusOverrides, state.rarityOverrides].some((o) => Object.keys(o).length > 0);
+        || [state.parentOverrides, state.adoptedOverrides, state.pinOverrides, state.statusOverrides, state.rarityOverrides].some((o) => Object.keys(o).length > 0)
+        || (!isGitHubConfigured() && !!state.demoTasks);
     }
 
     const SETTABLE_STATUSES = ["active", "exploring", "parked"];
@@ -4311,13 +4433,13 @@
     const RECENT_FETCH = 40;  // commits looked at per page of history
     const RECENT_STEP = 3;    // groups revealed per "show more"
     const RECENT_ITEMS = 5;   // rows per group before it needs expanding
-    const RECENT_PATH_RE = /^(nodes|logs)\/[^/]+\.md$/;
+    const RECENT_PATH_RE = /^(nodes|logs|tasks)\/[^/]+\.md$/;
     // When the list of commits is newer than the files on screen, read again by itself: a few times at most, then leave it to the reload button.
     let RECENT_RESYNC_DELAY = 2500;
     const RECENT_RESYNC_MAX = 2;
     const recentResync = { head: "", tries: 0, timer: null };
     // The three commit messages this page itself writes. Anything else was committed from outside (an AI, or git by hand).
-    const RECENT_SITE_MSG_RE = /^(Add|Update|Delete) (nodes|logs)\/\S+\.md( \(.*\))?$/;
+    const RECENT_SITE_MSG_RE = /^(Add|Update|Delete) (nodes|logs|tasks)\/\S+\.md( \(.*\))?$/;
 
     function loadRecentPanel() {
       const p = loadJsonStorage(STORAGE_KEYS.recentPanel, {}) || {};
@@ -4461,7 +4583,8 @@
       const finish = (grp) => {
         const authors = [];
         grp.entries.forEach((e) => {
-          if (e.op === "added" && e.item) {
+          // A task record is rewritten over time, so what it says now is not who made this change: for tasks the name comes from the commit message below.
+          if (e.op === "added" && e.item && e.kind !== "task") {
             const a = getAuthor(e.item);
             if (!authors.includes(a)) authors.push(a);
           }
@@ -4472,7 +4595,7 @@
         // Files not read yet (or unreadable) leave the author open; that is different from "written from outside".
         grp.pending = grp.entries.some((e) => e.why === "unsynced" || e.why === "fetch" || e.why === "parse");
         // Nodes before notes (root projects first), so the shape of what was added reads at a glance.
-        const rank = (e) => e.kind === "node" ? (e.item && e.item.kind === "project" ? 0 : 1) : 2;
+        const rank = (e) => e.kind === "node" ? (e.item && e.item.kind === "project" ? 0 : 1) : e.kind === "task" ? 3 : 2;
         grp.entries = grp.entries.map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
         // Written through this page: it is the owner's own unless it carries someone else's name
         // (a pasted AI note). Committed from outside: always worth showing, whatever it claims to be.
@@ -4487,6 +4610,7 @@
         const byPath = new Map();
         g.nodes.forEach((n) => { if (n._path) byPath.set(n._path, n); });
         g.logs.forEach((lg) => { if (lg._path) byPath.set(lg._path, lg); });
+        getTasks().forEach((t) => { if (t._path) byPath.set(t._path, t); });
         // The files on screen and this list are the same snapshot only if both were read from the same newest commit.
         const sameSnapshot = state.dataStatus === "ok" && !!state.repoHead && state.repoHead === state.recent.head;
         const problems = state.repoProblems || {};
@@ -4508,7 +4632,7 @@
                 else if (!sameSnapshot) why = "unsynced";
                 else why = "gone";
               }
-              return { path: f.p, op: f.s, kind: f.p.startsWith("nodes/") ? "node" : "log", item, why, reason };
+              return { path: f.p, op: f.s, kind: f.p.startsWith("nodes/") ? "node" : f.p.startsWith("tasks/") ? "task" : "log", item, why, reason };
             })
           }));
           c.files.forEach((f) => { if (f.s === "removed") removedLater.add(f.p); });
@@ -4582,6 +4706,16 @@
             ${e.reason ? `<div class="mt-0.5 text-[10px] text-amber-200/80 leading-snug break-words">${escapeHtml(e.reason)}</div>` : ""}
           </div>`;
       }
+      if (e.kind === "task") {
+        return `
+          <button type="button" data-recent-task="${escapeHtml(e.item.id)}"
+            class="w-full flex items-center gap-2 text-left rounded-lg px-2 py-1.5 hover:bg-slate-800/70 transition">
+            <span class="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded border bg-slate-800 text-slate-300 border-slate-700">任務</span>
+            <span class="min-w-0 flex-1 text-xs text-slate-100 truncate">${escapeHtml(e.item.title)}</span>
+            <span class="tk-chip tk-chip-${e.item.state}">${TASK_STATES[e.item.state]}</span>
+            ${opTag}
+          </button>`;
+      }
       if (e.kind === "node") {
         const km = KIND_META[e.item.kind] || KIND_META.topic;
         return `
@@ -4612,8 +4746,9 @@
       const rows = open ? grp.entries : grp.entries.slice(0, RECENT_ITEMS);
       const rest = grp.entries.length - RECENT_ITEMS;
       const nodeCount = grp.entries.filter((e) => e.kind === "node").length;
-      const logCount = grp.entries.length - nodeCount;
-      const counts = [nodeCount ? `${nodeCount} 個節點` : "", logCount ? `${logCount} 筆紀錄` : ""].filter(Boolean).join("、");
+      const taskCount = grp.entries.filter((e) => e.kind === "task").length;
+      const logCount = grp.entries.length - nodeCount - taskCount;
+      const counts = [nodeCount ? `${nodeCount} 個節點` : "", logCount ? `${logCount} 筆紀錄` : "", taskCount ? `${taskCount} 筆任務` : ""].filter(Boolean).join("、");
       const who = grp.authors.length ? grp.authors.map(recentAuthorChip).join("")
         : grp.viaSite ? recentAuthorChip("me")
         : grp.pending ? `<span class="px-1.5 py-0.5 rounded border border-slate-700 text-slate-400">作者待確認</span>`
@@ -4751,6 +4886,9 @@
           state.recentOpenGroups[key] = !state.recentOpenGroups[key];
           updateRecentSection();
         });
+      });
+      root.querySelectorAll("[data-recent-task]").forEach((btn) => {
+        btn.addEventListener("click", () => openTaskDetail(btn.getAttribute("data-recent-task")));
       });
       root.querySelectorAll("[data-recent-open]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -7472,6 +7610,1027 @@
     }
 
     // =========================================================================
+    // Task records (tasks/<id>.md) and the task map.
+    // Nodes and notes are only ever added to. A task record is different: it is rewritten in place, because it holds
+    // how things stand now (state, what it waits for, goal, acceptance) and nothing else. The reasons (discussion,
+    // evidence, the owner's decisions) stay in notes. "Blocked" is never stored: it is worked out from the hard dependencies.
+    // The functions between the two markers do not touch the page; mcp/server.mjs follows the same rules.
+    // =========================================================================
+    // <task-core>
+    const TASK_STATES = { todo: "待辦", doing: "進行中", done: "完成", cancelled: "取消" };
+    // The three fields the owner can mark as confirmed. Once marked, an AI may add to them but not reword them.
+    const TASK_CONFIRMABLE = { goal: "目標", deliverable: "交付物", acceptance: "驗收條件" };
+    const TASK_KEYS = ["id", "title", "node", "state", "hard_deps", "after", "related", "optional", "goal", "deliverable", "acceptance", "confirmed", "updated_by", "updated_at"];
+    const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+    function taskFromMeta(id, meta, body) {
+      const text = (v) => (v === null || v === undefined || Array.isArray(v)) ? "" : String(v);
+      const list = (v) => [...new Set((Array.isArray(v) ? v : (v === null || v === undefined || v === "") ? [] : [v])
+        .map((x) => String(x).trim()).filter((x) => TASK_ID_RE.test(x)))];
+      const who = text(meta.updated_by || meta.author).trim().toLowerCase();
+      const node = text(meta.node).trim();
+      return {
+        id,
+        title: text(meta.title).trim() || id,
+        node: TASK_ID_RE.test(node) ? node : "",
+        state: Object.prototype.hasOwnProperty.call(TASK_STATES, text(meta.state)) ? text(meta.state) : "todo",
+        hard_deps: list(meta.hard_deps),
+        after: list(meta.after),
+        related: list(meta.related),
+        optional: meta.optional === true,
+        goal: text(meta.goal),
+        deliverable: text(meta.deliverable),
+        acceptance: text(meta.acceptance),
+        confirmed: list(meta.confirmed).filter((k) => Object.prototype.hasOwnProperty.call(TASK_CONFIRMABLE, k)),
+        updated_by: who || "ai",
+        updated_at: text(meta.updated_at).trim(),
+        author: who || "ai",
+        // Anything else in the file is kept as it is and shown as extra fields.
+        extra: Object.keys(meta).filter((k) => !TASK_KEYS.includes(k) && k !== "author")
+          .map((k) => [k, Array.isArray(meta[k]) ? meta[k].join(", ") : text(meta[k])]),
+        body: body || ""
+      };
+    }
+
+    // One line of the file for one field; null means the line is left out.
+    function taskYamlLine(key, v) {
+      const q = (x) => JSON.stringify(String(x === undefined || x === null ? "" : x));
+      if (key === "hard_deps" || key === "after" || key === "related" || key === "confirmed") return `${key}: [${(v || []).join(", ")}]`;
+      if (key === "optional") return v ? "optional: true" : null;
+      if (key === "node" || key === "updated_by") return v ? `${key}: ${v}` : null;
+      if (key === "id" || key === "state") return `${key}: ${v}`;
+      if (key === "deliverable" || key === "updated_at") return v ? `${key}: ${q(v)}` : null;
+      return `${key}: ${q(v)}`;
+    }
+
+    function buildTaskMarkdown(t) {
+      const lines = TASK_KEYS.map((k) => taskYamlLine(k, t[k])).filter((l) => l !== null);
+      (t.extra || []).forEach(([k, v]) => lines.push(`${k}: ${JSON.stringify(String(v))}`));
+      return ["---", ...lines, "---", String(t.body || "").trim()].join("\n").trim() + "\n";
+    }
+
+    // Rewrite only the fields named in `changes`; every other line of the file stays exactly as it is.
+    function patchTaskMarkdown(raw, changes) {
+      const lines = String(raw).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
+      const start = lines.findIndex((l) => l.trim() !== "");
+      if (start < 0 || lines[start].trim() !== "---") throw new Error("檔案缺少 Frontmatter，無法更新");
+      let end = -1;
+      for (let i = start + 1; i < lines.length; i++) {
+        if (lines[i].trim() === "---") { end = i; break; }
+      }
+      if (end < 0) throw new Error("檔案的 Frontmatter 沒有結尾，無法更新");
+      const fm = lines.slice(start + 1, end);
+      const at = (key) => fm.findIndex((l) => l.startsWith(key + ":"));
+      const blockEnd = (i) => {
+        let j = i + 1;
+        while (j < fm.length && (/^\s+\S/.test(fm[j]) || /^-\s/.test(fm[j]))) j++;
+        return j;
+      };
+      const has = (key) => Object.prototype.hasOwnProperty.call(changes, key);
+      TASK_KEYS.forEach((key, order) => {
+        if (key === "id" || !has(key)) return;
+        const line = taskYamlLine(key, changes[key]);
+        let pos = at(key);
+        if (pos >= 0) {
+          fm.splice(pos, blockEnd(pos) - pos);
+        } else {
+          pos = fm.length;
+          for (let k = order - 1; k >= 0; k--) {
+            const a = at(TASK_KEYS[k]);
+            if (a >= 0) { pos = blockEnd(a); break; }
+          }
+        }
+        if (line !== null) fm.splice(pos, 0, line);
+      });
+      const tail = has("body") ? ["---", String(changes.body || "").trim()] : lines.slice(end);
+      return [...lines.slice(0, start + 1), ...fm, ...tail].join("\n").replace(/\s*$/, "") + "\n";
+    }
+
+    // Everything the page shows about tasks comes from here: which ones can start, which ones wait and for what,
+    // loops, and an order to work in. Only hard dependencies block; "after" only shapes the suggested order.
+    function analyzeTasks(tasks) {
+      const byId = new Map();
+      const ids = [];
+      tasks.forEach((t) => { if (!byId.has(t.id)) { byId.set(t.id, t); ids.push(t.id); } });
+      const index = new Map(ids.map((id, i) => [id, i]));
+      const hard = new Map();
+      const missing = new Map();
+      ids.forEach((id) => {
+        const have = [];
+        const gone = [];
+        [...new Set(byId.get(id).hard_deps || [])].forEach((d) => (byId.has(d) ? have : gone).push(d));
+        hard.set(id, have);
+        missing.set(id, gone);
+      });
+
+      // Loops: groups of tasks that wait for each other, or a task that waits for itself.
+      const cycles = [];
+      const cycleOf = new Map();
+      {
+        let counter = 0;
+        const num = new Map();
+        const low = new Map();
+        const stack = [];
+        const onStack = new Set();
+        const visit = (v) => {
+          num.set(v, counter);
+          low.set(v, counter);
+          counter += 1;
+          stack.push(v);
+          onStack.add(v);
+          hard.get(v).forEach((w) => {
+            if (!num.has(w)) {
+              visit(w);
+              low.set(v, Math.min(low.get(v), low.get(w)));
+            } else if (onStack.has(w)) {
+              low.set(v, Math.min(low.get(v), num.get(w)));
+            }
+          });
+          if (low.get(v) === num.get(v)) {
+            const group = [];
+            let w;
+            do {
+              w = stack.pop();
+              onStack.delete(w);
+              group.push(w);
+            } while (w !== v);
+            if (group.length > 1 || hard.get(v).includes(v)) {
+              group.sort((a, b) => index.get(a) - index.get(b));
+              group.forEach((x) => cycleOf.set(x, cycles.length));
+              cycles.push(group);
+            }
+          }
+        };
+        ids.forEach((id) => { if (!num.has(id)) visit(id); });
+      }
+
+      const dependents = new Map(ids.map((id) => [id, []]));
+      ids.forEach((id) => hard.get(id).forEach((d) => { if (d !== id) dependents.get(d).push(id); }));
+      const stateOf = (id) => byId.get(id).state;
+      const open = (id) => stateOf(id) !== "done" && stateOf(id) !== "cancelled";
+      const byIndex = (a, b) => index.get(a) - index.get(b);
+
+      const info = new Map();
+      ids.forEach((id) => {
+        const t = byId.get(id);
+        const waitingOn = hard.get(id).filter((d) => stateOf(d) !== "done");
+        const inCycle = cycleOf.has(id);
+        const stuck = inCycle || waitingOn.length > 0 || missing.get(id).length > 0;
+        info.set(id, {
+          status: !open(id) ? t.state : stuck ? "blocked" : t.state === "doing" ? "doing" : "ready",
+          waitingOn,
+          missing: missing.get(id),
+          inCycle,
+          cycle: inCycle ? cycles[cycleOf.get(id)] : null,
+          early: t.state === "done" && stuck,
+          softWaiting: [...new Set(t.after || [])].filter((a) => a !== id && byId.has(a) && open(a)),
+          dependents: dependents.get(id),
+          roots: [],
+          deadEnds: [],
+          unlocks: 0
+        });
+      });
+
+      ids.forEach((id) => {
+        const me = info.get(id);
+        // How many unfinished tasks sit behind this one, directly or further down.
+        const seen = new Set([id]);
+        const queue = [...me.dependents];
+        while (queue.length) {
+          const d = queue.pop();
+          if (seen.has(d)) continue;
+          seen.add(d);
+          if (open(d)) me.unlocks += 1;
+          queue.push(...info.get(d).dependents);
+        }
+        if (me.status !== "blocked") return;
+        // What has to move first: follow unfinished dependencies down to the tasks that can be worked on now,
+        // and note the ones that cannot finish as things stand (cancelled, not there, or part of a loop).
+        const roots = [];
+        const dead = [];
+        const note = (x, why) => { if (!dead.some((e) => e.id === x && e.why === why)) dead.push({ id: x, why }); };
+        me.missing.forEach((m) => note(m, "missing"));
+        if (me.inCycle) note(id, "cycle");
+        const walked = new Set([id]);
+        const stack = [...me.waitingOn];
+        while (stack.length) {
+          const d = stack.pop();
+          if (walked.has(d)) continue;
+          walked.add(d);
+          const di = info.get(d);
+          if (di.status === "ready" || di.status === "doing") roots.push(d);
+          else if (di.status === "cancelled") note(d, "cancelled");
+          else if (di.status === "blocked") {
+            di.missing.forEach((m) => note(m, "missing"));
+            if (di.inCycle) note(d, "cycle");
+            stack.push(...di.waitingOn);
+          }
+        }
+        me.roots = roots.sort(byIndex);
+        me.deadEnds = dead;
+      });
+
+      // An order to work in: hard dependencies always come first; "after" is followed wherever it does not contradict them.
+      const freeIds = ids.filter((id) => !cycleOf.has(id));
+      const free = new Set(freeIds);
+      const edges = new Map(ids.map((id) => [id, new Set()]));
+      const indeg = new Map(ids.map((id) => [id, 0]));
+      const addEdge = (a, b) => {
+        if (edges.get(a).has(b)) return;
+        edges.get(a).add(b);
+        indeg.set(b, indeg.get(b) + 1);
+      };
+      const reaches = (from, to) => {
+        const seen = new Set();
+        const stack = [from];
+        while (stack.length) {
+          const x = stack.pop();
+          if (x === to) return true;
+          if (seen.has(x)) continue;
+          seen.add(x);
+          edges.get(x).forEach((y) => stack.push(y));
+        }
+        return false;
+      };
+      freeIds.forEach((id) => hard.get(id).forEach((d) => { if (free.has(d)) addEdge(d, id); }));
+      freeIds.forEach((id) => (byId.get(id).after || []).forEach((a) => {
+        if (a !== id && free.has(a) && !reaches(id, a)) addEdge(a, id);
+      }));
+      const order = [];
+      const avail = freeIds.filter((id) => indeg.get(id) === 0);
+      while (avail.length) {
+        avail.sort(byIndex);
+        const id = avail.shift();
+        order.push(id);
+        edges.get(id).forEach((b) => {
+          indeg.set(b, indeg.get(b) - 1);
+          if (indeg.get(b) === 0) avail.push(b);
+        });
+      }
+      ids.forEach((id) => { if (cycleOf.has(id)) order.push(id); });
+
+      const rank = new Map(order.map((id, i) => [id, i]));
+      const next = order.filter((id) => info.get(id).status === "ready").sort((a, b) =>
+        (byId.get(a).optional ? 1 : 0) - (byId.get(b).optional ? 1 : 0)
+        || (info.get(a).softWaiting.length ? 1 : 0) - (info.get(b).softWaiting.length ? 1 : 0)
+        || rank.get(a) - rank.get(b));
+      const counts = { ready: 0, doing: 0, blocked: 0, done: 0, cancelled: 0, total: ids.length };
+      ids.forEach((id) => { counts[info.get(id).status] += 1; });
+      return { ids, byId, info, cycles, order, next, counts };
+    }
+
+    // Would saving these hard dependencies make the task wait for itself? Returns the loop (id … id) or null.
+    function taskLoopIfSaved(tasks, id, hardDeps) {
+      const deps = new Map(tasks.map((t) => [t.id, t.hard_deps || []]));
+      deps.set(id, hardDeps || []);
+      const path = [id];
+      const seen = new Set();
+      const walk = (cur) => {
+        for (const d of deps.get(cur) || []) {
+          if (d === id) { path.push(id); return true; }
+          if (seen.has(d)) continue;
+          seen.add(d);
+          path.push(d);
+          if (walk(d)) return true;
+          path.pop();
+        }
+        return false;
+      };
+      return walk(id) ? path : null;
+    }
+    // </task-core>
+
+    const TASK_STATUS_LABEL = { ready: "可執行", doing: "進行中", blocked: "被阻塞", done: "完成", cancelled: "取消" };
+
+    // Connected: what the repo holds. Not connected: the sample tasks, or what this browser kept after the first change.
+    let demoTaskMemo = { src: undefined, list: [] };
+    function getTasks() {
+      if (isGitHubConfigured()) return state.staticData.tasks || [];
+      if (demoTaskMemo.src === state.demoTasks) return demoTaskMemo.list;
+      const list = [];
+      if (state.demoTasks && typeof state.demoTasks === "object") {
+        Object.keys(state.demoTasks).forEach((id) => {
+          try { list.push(parseRepoFile(`tasks/${id}.md`, state.demoTasks[id], "").item); } catch { /* unreadable: left out */ }
+        });
+      } else {
+        (INITIAL_DATA.tasks || []).forEach((t) => {
+          const item = taskFromMeta(t.id, t, t.body || "");
+          list.push({ ...item, _path: `tasks/${t.id}.md`, _sha: "", _raw: buildTaskMarkdown(item) });
+        });
+      }
+      demoTaskMemo = { src: state.demoTasks, list };
+      return list;
+    }
+    function taskAnalysis() {
+      return analyzeTasks(getTasks());
+    }
+    function taskStamp() {
+      return new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    }
+    // The text of a new task file from the fields of the form (the note text is not one of the listed fields).
+    function newTaskMarkdown(id, fields) {
+      const { body, ...meta } = fields;
+      return buildTaskMarkdown(taskFromMeta(id, meta, body || ""));
+    }
+
+    // Create or change one task record. `changes` holds only the fields that changed, so a change made elsewhere
+    // to another field of the same file survives: on a version clash the file is read again and the same fields are set on top of it.
+    async function writeTask(id, changes, { create = false } = {}) {
+      const path = `tasks/${id}.md`;
+      const stamped = { ...changes, updated_by: "me", updated_at: taskStamp() };
+      if (!isGitHubConfigured()) {
+        const store = {};
+        getTasks().forEach((t) => { store[t.id] = t._raw || buildTaskMarkdown(t); });
+        if (create) {
+          if (store[id]) return { ok: false, error: `已經有任務紀錄 ${id}` };
+          store[id] = newTaskMarkdown(id, stamped);
+        } else {
+          if (!store[id]) return { ok: false, error: "找不到這筆任務紀錄" };
+          store[id] = patchTaskMarkdown(store[id], stamped);
+        }
+        state.demoTasks = store;
+        saveJsonStorage(STORAGE_KEYS.tasks, store);
+        return { ok: true, local: true };
+      }
+      if (state.dataStatus !== "ok") return { ok: false, error: "目前離線或資料還沒讀完，任務紀錄要連上 GitHub 才能修改" };
+      const settle = async (raw, sha) => {
+        if (sha) {
+          await repoCache.put("blobs", sha, raw);
+          recordRecentWrite(path, sha, raw);
+        }
+        adoptRemoteItem(path, raw, sha);
+      };
+      try {
+        if (create) {
+          const markdown = newTaskMarkdown(id, stamped);
+          const res = await ghRequest(`/contents/${encodePath(path)}`, {
+            method: "PUT",
+            body: Object.assign({ message: `Add ${path} (author: me)`, content: utf8ToBase64(markdown) }, repoIsEmpty ? {} : { branch: ghBranch() })
+          });
+          repoIsEmpty = false;
+          await settle(markdown, (res && res.content && res.content.sha) || "");
+          return { ok: true };
+        }
+        const base = (state.staticData.tasks || []).find((t) => t.id === id);
+        if (!base) return { ok: false, error: "找不到這筆任務紀錄" };
+        let raw = base._raw;
+        let sha = base._sha;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (attempt > 0 || !sha || raw === undefined || raw === null) {
+            const cur = await ghRequest(`/contents/${encodePath(path)}?ref=${encodeURIComponent(ghBranch())}`);
+            raw = base64ToUtf8(cur.content);
+            sha = cur.sha;
+          }
+          const next = patchTaskMarkdown(raw, stamped);
+          try {
+            const res = await ghRequest(`/contents/${encodePath(path)}`, {
+              method: "PUT",
+              body: { message: `Update ${path} (author: me)`, content: utf8ToBase64(next), sha, branch: ghBranch() }
+            });
+            await settle(next, (res && res.content && res.content.sha) || "");
+            return { ok: true };
+          } catch (err) {
+            // Changed elsewhere since it was read: fetch the current version and set the same fields on top of it.
+            if ((err.status !== 409 && err.status !== 422) || attempt === 2) throw err;
+          }
+        }
+        return { ok: false, error: "寫入失敗" };
+      } catch (err) {
+        return { ok: false, error: create && err.status === 422 ? `已經有任務紀錄 ${id}，請換一個英文代稱` : (err.message || "寫入失敗") };
+      }
+    }
+
+    async function removeTask(id) {
+      if (!isGitHubConfigured()) {
+        const store = {};
+        getTasks().forEach((t) => { if (t.id !== id) store[t.id] = t._raw || buildTaskMarkdown(t); });
+        state.demoTasks = store;
+        saveJsonStorage(STORAGE_KEYS.tasks, store);
+        return { ok: true };
+      }
+      const base = (state.staticData.tasks || []).find((t) => t.id === id);
+      if (!base) return { ok: false, error: "找不到這筆任務紀錄" };
+      try {
+        await deleteRemoteFile(base._path || `tasks/${id}.md`, base._sha, "任務紀錄");
+        state.staticData.tasks = state.staticData.tasks.filter((t) => t.id !== id);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err.message || "刪除失敗" };
+      }
+    }
+
+    // ---------------------------------------------------------------- what a task row says under its title
+    function taskTitle(a, id) {
+      const t = a.byId.get(id);
+      return t ? t.title : id;
+    }
+    function taskNames(a, list, max = 3) {
+      const shown = list.slice(0, max).map((id) => taskTitle(a, id)).join("、");
+      return list.length > max ? `${shown} 等 ${list.length} 項` : shown;
+    }
+    function taskReason(a, id) {
+      const i = a.info.get(id);
+      const t = a.byId.get(id);
+      if (i.status === "blocked") {
+        if (i.inCycle) return `循環依賴：${[...i.cycle, i.cycle[0]].map((x) => taskTitle(a, x)).join(" → ")}`;
+        if (i.missing.length) return `找不到硬依賴：${i.missing.join("、")}`;
+        return `等：${taskNames(a, i.waitingOn)}`;
+      }
+      if (i.status === "ready") {
+        if (i.softWaiting.length) return `可以開始。排程上建議先做：${taskNames(a, i.softWaiting, 2)}`;
+        return i.unlocks ? `可以開始，完成後往下還有 ${i.unlocks} 項` : "可以開始";
+      }
+      if (i.status === "doing") return i.unlocks ? `完成後往下還有 ${i.unlocks} 項` : "";
+      if (i.status === "done") return i.early ? "硬依賴還沒完成就標了完成" : "";
+      const waiting = i.dependents.filter((d) => { const s = a.byId.get(d).state; return s !== "done" && s !== "cancelled"; });
+      return waiting.length ? `仍有 ${waiting.length} 項任務把它當硬依賴` : (t.optional ? "可選支線" : "");
+    }
+    function taskChip(status) {
+      return `<span class="tk-chip tk-chip-${status}">${TASK_STATUS_LABEL[status] || TASK_STATES[status] || status}</span>`;
+    }
+
+    // Root projects a task belongs to, through the node it is tied to.
+    function taskRoots(t, g) {
+      if (!t.node || !g.nodeMap[t.node]) return [];
+      return [...new Set(g.getBreadcrumbPaths(t.node).map((p) => p[0]))];
+    }
+    function taskNeighbourhood(a, id) {
+      const set = new Set([id]);
+      const up = [id];
+      while (up.length) {
+        const x = up.pop();
+        (a.byId.get(x).hard_deps || []).forEach((d) => { if (a.byId.has(d) && !set.has(d)) { set.add(d); up.push(d); } });
+      }
+      const down = [id];
+      const seen = new Set([id]);
+      while (down.length) {
+        const x = down.pop();
+        a.info.get(x).dependents.forEach((d) => { if (!seen.has(d)) { seen.add(d); set.add(d); down.push(d); } });
+      }
+      return set;
+    }
+
+    function shownTasks(a, g) {
+      const q = state.taskQuery.trim().toLowerCase();
+      const focus = state.taskFocus && a.byId.has(state.taskFocus) ? taskNeighbourhood(a, state.taskFocus) : null;
+      return a.order.filter((id) => {
+        const t = a.byId.get(id);
+        if (focus && !focus.has(id)) return false;
+        if (state.taskScope === "-" && t.node && g.nodeMap[t.node]) return false;
+        if (state.taskScope && state.taskScope !== "-" && !taskRoots(t, g).includes(state.taskScope)) return false;
+        if (state.taskFilter && a.info.get(id).status !== state.taskFilter) return false;
+        if (q && !`${t.id} ${t.title} ${t.goal} ${t.acceptance} ${t.deliverable} ${t.body}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderTaskRow(a, id, n) {
+      const t = a.byId.get(id);
+      const i = a.info.get(id);
+      const reason = taskReason(a, id);
+      return `
+        <button type="button" data-task-open="${escapeHtml(id)}" class="tk-row">
+          ${n ? `<span class="tk-row-n">${n}</span>` : ""}
+          ${taskChip(i.status)}
+          <span class="tk-row-main">
+            <span class="tk-row-title">${escapeHtml(t.title)}${t.optional ? `<span class="tk-tag">可選</span>` : ""}</span>
+            ${reason ? `<span class="tk-row-sub">${escapeHtml(reason)}</span>` : ""}
+          </span>
+        </button>`;
+    }
+
+    // Columns are the longest chain of hard dependencies leading to a task, so everything in the first column can start
+    // without waiting for anything on screen. Inside a column, tasks sit near the ones they are tied to.
+    function layoutTaskMap(shown, a) {
+      const W = 160, H = 58, GX = 60, GY = 16, PAD = 18, LEFT = 34;
+      const set = new Set(shown);
+      const deps = (id) => (a.byId.get(id).hard_deps || []).filter((d) => set.has(d) && d !== id);
+      const users = (id) => a.info.get(id).dependents.filter((d) => set.has(d));
+      const col = new Map();
+      const place = (id, trail) => {
+        if (col.has(id)) return col.get(id);
+        if (trail.has(id)) return 0;
+        trail.add(id);
+        let c = 0;
+        deps(id).forEach((d) => { c = Math.max(c, place(d, trail) + 1); });
+        trail.delete(id);
+        col.set(id, c);
+        return c;
+      };
+      shown.forEach((id) => place(id, new Set()));
+      const rank = new Map(a.order.map((id, i) => [id, i]));
+      const cols = [];
+      shown.slice().sort((x, y) => rank.get(x) - rank.get(y)).forEach((id) => {
+        const c = col.get(id);
+        while (cols.length <= c) cols.push([]);
+        cols[c].push(id);
+      });
+      const pos = new Map();
+      const settle = (c) => c.forEach((id, i) => pos.set(id, i - (c.length - 1) / 2));
+      cols.forEach(settle);
+      for (let sweep = 0; sweep < 4; sweep++) {
+        const forward = sweep % 2 === 0;
+        (forward ? cols.slice(1) : cols.slice(0, -1).reverse()).forEach((c) => {
+          const key = new Map(c.map((id) => {
+            const near = forward ? deps(id) : users(id);
+            return [id, near.length ? near.reduce((s, d) => s + pos.get(d), 0) / near.length : pos.get(id)];
+          }));
+          c.sort((x, y) => key.get(x) - key.get(y) || rank.get(x) - rank.get(y));
+          settle(c);
+        });
+      }
+      const rows = Math.max(1, ...cols.map((c) => c.length));
+      const at = new Map();
+      shown.forEach((id) => at.set(id, {
+        x: LEFT + col.get(id) * (W + GX),
+        y: PAD + (pos.get(id) + (rows - 1) / 2) * (H + GY),
+        col: col.get(id)
+      }));
+      const lines = [];
+      shown.forEach((id) => {
+        const t = a.byId.get(id);
+        deps(id).forEach((d) => lines.push({ from: d, to: id, kind: a.byId.get(d).state === "done" ? "met" : "open" }));
+        (t.after || []).forEach((d) => {
+          if (d !== id && set.has(d) && !(t.hard_deps || []).includes(d)) lines.push({ from: d, to: id, kind: "soft" });
+        });
+      });
+      return { W, H, GY, LEFT, at, lines, width: LEFT + PAD + cols.length * W + (cols.length - 1) * GX + 28, height: PAD * 2 + rows * H + (rows - 1) * GY };
+    }
+
+    function renderTaskMap(shown, a) {
+      if (!shown.length) return "";
+      const L = layoutTaskMap(shown, a);
+      const mid = L.H / 2;
+      const path = (ln) => {
+        const p = L.at.get(ln.from);
+        const q = L.at.get(ln.to);
+        const y1 = p.y + mid, y2 = q.y + mid;
+        if (q.col > p.col) {
+          const x1 = p.x + L.W, x2 = q.x - 5, bend = Math.max(24, (x2 - x1) / 2);
+          return `M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
+        }
+        if (q.col === p.col) {
+          const gap = q.y - p.y;
+          const step = L.H + L.GY;
+          // Next to each other in the same column: a short straight arrow between the two boxes.
+          if (Math.abs(gap) <= step + 1) {
+            const x = p.x + L.W / 2;
+            return gap > 0 ? `M${x} ${p.y + L.H} L${x} ${q.y - 5}` : `M${x} ${p.y} L${x} ${q.y + L.H + 5}`;
+          }
+          // Further apart: bow out on the left, wider the further apart they are, so the bows do not lie on top of each other.
+          const out = p.x - Math.min(L.LEFT - 6, 10 + (Math.abs(gap) / step) * 6);
+          return `M${p.x} ${y1} C${out} ${y1} ${out} ${y2} ${q.x - 5} ${y2}`;
+        }
+        // A preference that points backwards: bow out to the right of both boxes.
+        const x = Math.max(p.x, q.x) + L.W;
+        const out = x + 22 + Math.min(18, Math.abs(y2 - y1) / 8);
+        return `M${p.x + L.W} ${y1} C${out} ${y1} ${out} ${y2} ${q.x + L.W + 5} ${y2}`;
+      };
+      const drawn = L.lines.filter((ln) => ln.kind !== "soft" || state.taskSoftLines);
+      const marker = (id, color) => `<marker id="${id}" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="${color}"/></marker>`;
+      return `
+        <div class="tk-wrap" id="task-map">
+          <div class="tk-canvas" style="width:${L.width}px;height:${L.height}px">
+            <svg width="${L.width}" height="${L.height}" viewBox="0 0 ${L.width} ${L.height}" aria-hidden="true">
+              <defs>${marker("tk-arrow-open", "#fbbf24")}${marker("tk-arrow-met", "#475569")}${marker("tk-arrow-soft", "#818cf8")}</defs>
+              ${drawn.map((ln) => `<path class="tk-edge tk-edge-${ln.kind}" d="${path(ln)}" marker-end="url(#tk-arrow-${ln.kind})"/>`).join("")}
+            </svg>
+            ${shown.map((id) => {
+              const t = a.byId.get(id);
+              const i = a.info.get(id);
+              const p = L.at.get(id);
+              const sub = i.status === "blocked" ? (i.inCycle ? "循環依賴" : i.missing.length ? "找不到硬依賴" : `等 ${i.waitingOn.length} 項`) : TASK_STATUS_LABEL[i.status];
+              return `
+                <button type="button" data-task-open="${escapeHtml(id)}" title="${escapeHtml(t.title)}"
+                  class="tk-node tk-${i.status}${t.optional ? " tk-optional" : ""}${state.taskFocus === id ? " tk-focus" : ""}"
+                  style="left:${p.x}px;top:${p.y}px;width:${L.W}px;height:${L.H}px">
+                  <span class="tk-t">${escapeHtml(t.title)}</span>
+                  <span class="tk-s">${escapeHtml(sub)}${t.optional ? " · 可選" : ""}</span>
+                </button>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="tk-legend">
+          <span><i class="tk-dot" style="background:#34d399"></i>可執行</span>
+          <span><i class="tk-dot" style="background:#38bdf8"></i>進行中</span>
+          <span><i class="tk-dot" style="background:#fbbf24"></i>被阻塞</span>
+          <span><i class="tk-dot" style="background:#64748b"></i>完成</span>
+          <span><i class="tk-line" style="border-color:#fbbf24"></i>硬依賴（還在等）</span>
+          <span><i class="tk-line" style="border-color:#475569"></i>硬依賴（已完成）</span>
+          <label class="tk-soft-toggle"><input type="checkbox" id="task-soft" ${state.taskSoftLines ? "checked" : ""} /><i class="tk-line" style="border-color:#818cf8;border-top-style:dashed"></i>排程偏好</label>
+        </div>`;
+    }
+
+    function renderTasksView(g) {
+      const tasks = getTasks();
+      const a = analyzeTasks(tasks);
+      const shown = shownTasks(a, g);
+      const c = a.counts;
+      const scopes = [];
+      tasks.forEach((t) => taskRoots(t, g).forEach((r) => { if (!scopes.includes(r)) scopes.push(r); }));
+      const loose = tasks.some((t) => !t.node || !g.nodeMap[t.node]);
+      const focusTask = state.taskFocus ? a.byId.get(state.taskFocus) : null;
+      const plain = !state.taskFilter && !state.taskQuery.trim();
+      const active = shown.filter((id) => ["ready", "doing", "blocked"].includes(a.info.get(id).status));
+      const closed = shown.filter((id) => !active.includes(id));
+      const next = a.next.filter((id) => shown.includes(id)).slice(0, 3);
+      const doing = shown.filter((id) => a.info.get(id).status === "doing");
+      const lostDeps = tasks.filter((t) => a.info.get(t.id).missing.length && t.state !== "done" && t.state !== "cancelled");
+      const chip = (val, label, n) => `
+        <button type="button" data-task-filter="${val}" class="text-[11px] px-2.5 py-1 rounded-lg border transition ${state.taskFilter === val ? "bg-slate-800 border-slate-600 text-slate-100 font-medium" : "bg-transparent border-slate-800/80 text-slate-500"}">${label} ${n}</button>`;
+      const viewBtn = (val, icon, label) => `
+        <button type="button" data-task-view="${val}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition ${state.taskView === val ? "bg-indigo-600 text-white font-medium" : "text-slate-400 hover:text-slate-200"}">
+          <i data-lucide="${icon}" class="w-3 h-3"></i><span>${label}</span>
+        </button>`;
+      const head = `
+          <div class="flex items-center gap-2">
+            <i data-lucide="waypoints" class="w-4 h-4 text-cyan-300"></i>
+            <h2 class="text-sm font-semibold text-slate-100">任務</h2>
+            <span class="text-[11px] text-slate-500">${c.done} / ${c.total - c.cancelled} 完成</span>
+            <button type="button" id="btn-new-task" class="ml-auto inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i>新增任務</button>
+          </div>`;
+      if (!tasks.length) {
+        return `
+        <div id="tasks-view" class="px-3 py-4 space-y-3">
+          ${head}
+          <p class="text-[11px] text-slate-400 leading-relaxed px-1 py-4">還沒有任務紀錄。任務紀錄記的是一件工作的現況：做到哪裡、要等誰、做完的標準。這裡會算出現在可以開始的、被擋住的和原因，並畫成任務地圖。按右上的「新增任務」，或到某個節點頁按「為這個節點建立任務紀錄」。</p>
+        </div>`;
+      }
+      return `
+        <div id="tasks-view" class="px-3 py-4 space-y-3">
+          ${head}
+          ${a.cycles.length ? `<div class="tk-warn" id="task-cycle-warn">有 ${a.cycles.length} 組循環依賴，裡面的任務永遠等不到彼此：${a.cycles.map((cy) => escapeHtml([...cy, cy[0]].map((x) => taskTitle(a, x)).join(" → "))).join("；")}。請解除其中一條硬依賴。</div>` : ""}
+          ${lostDeps.length ? `<div class="tk-warn" id="task-missing-warn">${lostDeps.length} 項任務的硬依賴指向不存在的任務紀錄：${escapeHtml(lostDeps.map((t) => `${t.title}（${a.info.get(t.id).missing.join("、")}）`).join("；"))}。</div>` : ""}
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${chip("", "全部", c.total)}${chip("ready", "可執行", c.ready)}${chip("doing", "進行中", c.doing)}${chip("blocked", "被阻塞", c.blocked)}${chip("done", "完成", c.done)}${c.cancelled ? chip("cancelled", "取消", c.cancelled) : ""}
+            <div class="ml-auto inline-flex bg-slate-900 border border-slate-800 rounded-xl p-0.5 text-[11px]">
+              ${viewBtn("list", "list", "清單")}${viewBtn("map", "waypoints", "地圖")}
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            ${scopes.length + (loose ? 1 : 0) > 1 ? `
+              <select id="task-scope" class="tk-select" aria-label="只看某個根專案的任務">
+                <option value="">全部專案</option>
+                ${scopes.map((r) => `<option value="${escapeHtml(r)}" ${state.taskScope === r ? "selected" : ""}>${escapeHtml(g.nodeMap[r] ? g.nodeMap[r].title : r)}</option>`).join("")}
+                ${loose ? `<option value="-" ${state.taskScope === "-" ? "selected" : ""}>沒有連到節點的</option>` : ""}
+              </select>` : ""}
+            <input id="task-search" type="search" value="${escapeHtml(state.taskQuery)}" placeholder="搜尋任務" class="${FIELD_CLS}" />
+          </div>
+          ${focusTask ? `
+            <div class="tk-focusbar">
+              <span class="min-w-0 truncate">只顯示「${escapeHtml(focusTask.title)}」的前置與下游</span>
+              <button type="button" id="btn-task-unfocus" class="shrink-0 text-indigo-300 hover:text-indigo-200 underline underline-offset-2">看全部</button>
+            </div>` : ""}
+          ${state.taskView === "map" ? (shown.length ? renderTaskMap(shown, a) : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有符合的任務。</p>`) : `
+            ${plain && next.length ? `
+              <section id="task-next" class="tk-next">
+                <h3 class="tk-h">建議下一步</h3>
+                ${next.map((id) => renderTaskRow(a, id, 0)).join("")}
+                ${doing.length ? `<p class="tk-note">進行中：${escapeHtml(taskNames(a, doing))}</p>` : ""}
+              </section>` : ""}
+            <section id="task-list" class="space-y-1.5">
+              ${plain ? `<h3 class="tk-h">建議施工順序</h3>` : ""}
+              ${active.map((id, n) => renderTaskRow(a, id, plain ? n + 1 : 0)).join("")}
+              ${!plain ? closed.map((id) => renderTaskRow(a, id, 0)).join("") : ""}
+              ${shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有符合的任務。</p>`}
+            </section>
+            ${plain && closed.length ? `
+              <details class="tk-closed" id="task-closed">
+                <summary>已完成或取消 ${closed.length} 項</summary>
+                <div class="space-y-1.5 mt-1.5">${closed.map((id) => renderTaskRow(a, id, 0)).join("")}</div>
+              </details>` : ""}`}
+        </div>`;
+    }
+
+    // On a node page: the task records tied to this node.
+    function renderNodeTasks(n) {
+      const mine = getTasks().filter((t) => t.node === n.id);
+      if (isCaseNode(n) || isTermNode(n)) return "";
+      if (!mine.length) {
+        return `<div class="flex justify-end"><button id="btn-node-new-task" type="button" class="text-[11px] text-slate-500 hover:text-cyan-300 transition">+ 為這個節點建立任務紀錄</button></div>`;
+      }
+      const a = taskAnalysis();
+      return `
+        <div id="node-tasks" class="pt-2 border-t border-slate-800/80 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+              <i data-lucide="waypoints" class="w-3.5 h-3.5 text-cyan-400"></i>
+              任務紀錄 (${mine.length})
+            </h3>
+            <button id="btn-node-new-task" type="button" class="text-[11px] text-cyan-400 hover:text-cyan-300 font-medium">+ 再建一筆</button>
+          </div>
+          ${mine.map((t) => renderTaskRow(a, t.id, 0)).join("")}
+        </div>`;
+    }
+
+    function taskContextLines(nodeId) {
+      const mine = getTasks().filter((t) => t.node === nodeId);
+      if (!mine.length) return [];
+      const a = taskAnalysis();
+      return mine.map((t) => {
+        const i = a.info.get(t.id);
+        return `- 任務紀錄 \`${t.id}\`：${TASK_STATUS_LABEL[i.status]}${i.status === "blocked" ? `（${taskReason(a, t.id)}）` : ""}`
+          + `｜硬依賴：${t.hard_deps.join(", ") || "無"}${t.after.length ? `｜排程偏好：先做 ${t.after.join(", ")}` : ""}${t.optional ? "｜可選支線" : ""}`
+          + `${t.goal ? `｜目標：${t.goal.replace(/\s+/g, " ")}` : ""}${t.acceptance ? `｜驗收：${t.acceptance.replace(/\s+/g, " ")}` : ""}`
+          + `${t.confirmed.length ? `｜我已確認：${t.confirmed.map((k) => TASK_CONFIRMABLE[k]).join("、")}` : ""}`;
+      });
+    }
+
+    // ---------------------------------------------------------------- one task: what it is, why it waits, what to do with it
+    function openTaskDetail(id) {
+      const a = taskAnalysis();
+      const t = a.byId.get(id);
+      if (!t) { showToast("找不到這筆任務紀錄"); return; }
+      const g = buildGraphIndex();
+      const i = a.info.get(id);
+      const node = t.node ? g.nodeMap[t.node] : null;
+      const pill = (x) => a.byId.has(x)
+        ? `<button type="button" data-task-jump="${escapeHtml(x)}" class="tk-pill">${taskChip(a.info.get(x).status)}<span>${escapeHtml(taskTitle(a, x))}</span></button>`
+        : `<span class="tk-pill tk-pill-gone">${escapeHtml(x)}（找不到）</span>`;
+      const group = (label, list, hint) => list.length ? `
+        <div class="tk-field">
+          <span class="tk-label">${label}${hint ? `<span class="tk-hint">${hint}</span>` : ""}</span>
+          <div class="tk-pills">${list.map(pill).join("")}</div>
+        </div>` : "";
+      const block = (key, label, value) => value ? `
+        <div class="tk-field">
+          <span class="tk-label">${label}${t.confirmed.includes(key) ? `<span class="tk-confirmed">我已確認</span>` : ""}</span>
+          <div class="tk-text">${renderBodyHtml(value, true)}</div>
+        </div>` : "";
+      const why = [];
+      if (i.status === "blocked") {
+        if (i.inCycle) why.push(`這筆任務在循環依賴裡：${[...i.cycle, i.cycle[0]].map((x) => taskTitle(a, x)).join(" → ")}。解除其中一條硬依賴才動得了。`);
+        if (i.missing.length) why.push(`硬依賴指向不存在的任務紀錄：${i.missing.join("、")}。`);
+        if (i.roots.length) why.push(`現在要先推進：${taskNames(a, i.roots, 5)}。`);
+        i.deadEnds.filter((e) => e.why === "cancelled").forEach((e) => why.push(`前置「${taskTitle(a, e.id)}」已取消，這條路走不通，需要改依賴或重新開啟它。`));
+      }
+      if (i.early) why.push("硬依賴還沒全部完成，這筆卻已標成完成。");
+      const act = (to, label, cls) => `<button type="button" data-task-state="${to}" class="tk-act ${cls || ""}">${label}</button>`;
+      const actions = [
+        t.state === "todo" ? act("doing", "開始做") : "",
+        t.state === "todo" || t.state === "doing" ? act("done", "標為完成", i.status === "blocked" ? "" : "tk-act-main") : "",
+        t.state === "doing" ? act("todo", "退回待辦") : "",
+        t.state === "done" || t.state === "cancelled" ? act("todo", "重新開啟") : "",
+        t.state === "todo" || t.state === "doing" ? act("cancelled", "取消任務") : ""
+      ].join("");
+      const armed = state.taskDeleteArm === id;
+      const html = `
+        <div id="task-detail" data-task-id="${escapeHtml(id)}" class="space-y-3">
+          <div class="flex items-center gap-2 flex-wrap">
+            ${taskChip(i.status)}
+            ${t.optional ? `<span class="tk-tag">可選支線</span>` : ""}
+            <span class="font-mono text-[10px] text-slate-500">${escapeHtml(id)}</span>
+            <span class="ml-auto text-[10px] text-slate-500">${t.updated_at ? `${escapeHtml(recentRelTime(new Date(t.updated_at).getTime()) || t.updated_at)} · ` : ""}${getAuthor(t) === "me" ? "我" : escapeHtml(getAuthor(t))} 更新</span>
+          </div>
+          ${why.length ? `<div class="tk-warn">${why.map(escapeHtml).join("<br>")}</div>` : ""}
+          ${i.status === "ready" && i.softWaiting.length ? `<p class="tk-note">可以開始。排程上你偏好先做：${escapeHtml(taskNames(a, i.softWaiting, 5))}。</p>` : ""}
+          <div class="tk-actions">${actions}</div>
+          ${node ? `<button type="button" data-task-node="${escapeHtml(node.id)}" class="tk-nodelink"><i data-lucide="file-text" class="w-3.5 h-3.5"></i><span class="min-w-0 truncate">筆記節點：${escapeHtml(node.title)}</span><i data-lucide="chevron-right" class="w-3.5 h-3.5 ml-auto"></i></button>` : (t.node ? `<p class="tk-note">連結的節點 ${escapeHtml(t.node)} 找不到。</p>` : "")}
+          ${block("goal", "目標", t.goal)}
+          ${block("deliverable", "交付物", t.deliverable)}
+          ${block("acceptance", "驗收條件", t.acceptance)}
+          ${group("硬依賴", t.hard_deps, "沒完成就不能開始")}
+          ${group("排程偏好", t.after, "建議先做，不會擋住")}
+          ${group("完成後解開", i.dependents, "")}
+          ${group("一般關聯", t.related, "")}
+          ${t.body ? `<div class="tk-field"><span class="tk-label">做法與備註</span><div class="tk-text">${renderBodyHtml(t.body, true)}</div></div>` : ""}
+          ${t.extra.length ? `<div class="tk-field"><span class="tk-label">其他欄位</span><div class="tk-text">${t.extra.map(([k, v]) => `${escapeHtml(k)}：${escapeHtml(v)}`).join("<br>")}</div></div>` : ""}
+          <div class="tk-actions tk-actions-foot">
+            <button type="button" id="btn-task-edit" class="tk-act">編輯</button>
+            <button type="button" id="btn-task-focus" class="tk-act">只看前置與下游</button>
+            <button type="button" id="btn-task-delete" class="tk-act tk-act-danger">${armed ? "再按一次確認刪除" : "刪除"}</button>
+          </div>
+          ${armed && i.dependents.length ? `<p class="tk-note">有 ${i.dependents.length} 項任務把它當硬依賴，刪除後那些任務會顯示「找不到硬依賴」。不想留下缺口的話，改用「取消任務」。</p>` : ""}
+        </div>`;
+      openRecordModal(t.title, html, null);
+      const root = document.getElementById("record-body");
+      root.querySelectorAll("[data-task-jump]").forEach((b) => b.addEventListener("click", () => { state.taskDeleteArm = ""; openTaskDetail(b.getAttribute("data-task-jump")); }));
+      root.querySelectorAll("[data-task-node]").forEach((b) => b.addEventListener("click", () => { closeRecordModal(); navigateToNode(b.getAttribute("data-task-node")); }));
+      root.querySelectorAll("[data-task-state]").forEach((b) => b.addEventListener("click", async () => {
+        if (state.taskBusy) return;
+        state.taskBusy = true;
+        root.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+        const res = await writeTask(id, { state: b.getAttribute("data-task-state") });
+        state.taskBusy = false;
+        if (!res.ok) showToast(`沒有寫入：${res.error}`);
+        else showToast(res.local ? "已更新（存在這個瀏覽器）" : "已更新任務紀錄");
+        render();
+        openTaskDetail(id);
+      }));
+      document.getElementById("btn-task-edit").addEventListener("click", () => openTaskForm(id));
+      document.getElementById("btn-task-focus").addEventListener("click", () => {
+        state.taskFocus = id;
+        state.taskFilter = "";
+        state.taskScope = "";
+        state.taskQuery = "";
+        state.currentNodeId = null;
+        state.navTrail = [];
+        state.tab = "tasks";
+        closeRecordModal();
+        render();
+      });
+      document.getElementById("btn-task-delete").addEventListener("click", async () => {
+        if (state.taskBusy) return;
+        if (state.taskDeleteArm !== id) { state.taskDeleteArm = id; openTaskDetail(id); return; }
+        state.taskDeleteArm = "";
+        state.taskBusy = true;
+        const res = await removeTask(id);
+        state.taskBusy = false;
+        if (!res.ok) { showToast(`沒有刪除：${res.error}`); openTaskDetail(id); return; }
+        if (state.taskFocus === id) state.taskFocus = "";
+        closeRecordModal();
+        showToast("已刪除任務紀錄");
+        render();
+      });
+    }
+
+    // ---------------------------------------------------------------- the form: a new task, or changes to one
+    function openTaskForm(id, preset) {
+      const tasks = getTasks();
+      const g = buildGraphIndex();
+      const cur = id ? tasks.find((t) => t.id === id) : null;
+      if (id && !cur) { showToast("找不到這筆任務紀錄"); return; }
+      const t = cur || taskFromMeta("", preset || {}, "");
+      const others = tasks.filter((x) => x.id !== id);
+      const picker = (key, label, hint) => {
+        const chosen = t[key] || [];
+        // Ids that are listed but have no record are kept, so saving something else does not quietly drop them.
+        const gone = chosen.filter((x) => !others.some((o) => o.id === x));
+        return `
+          <details class="tk-pick" data-pick="${key}">
+            <summary><span>${label}</span><span class="tk-hint">${hint}</span><span class="tk-pick-count" data-pick-count>${chosen.length ? `${chosen.length} 項` : "無"}</span></summary>
+            ${others.length > 6 ? `<input type="search" data-pick-filter placeholder="篩選任務" class="${FIELD_CLS} mt-2" />` : ""}
+            <div class="tk-pick-list">
+              ${others.map((o) => `
+                <label data-pick-row="${escapeHtml(`${o.title} ${o.id}`.toLowerCase())}">
+                  <input type="checkbox" value="${escapeHtml(o.id)}" ${chosen.includes(o.id) ? "checked" : ""} />
+                  <span class="min-w-0 flex-1 truncate">${escapeHtml(o.title)}</span>
+                  <span class="tk-chip tk-chip-${o.state}">${TASK_STATES[o.state]}</span>
+                </label>`).join("")}
+              ${gone.map((x) => `
+                <label>
+                  <input type="checkbox" value="${escapeHtml(x)}" checked />
+                  <span class="min-w-0 flex-1 truncate">${escapeHtml(x)}（找不到這筆任務紀錄）</span>
+                </label>`).join("")}
+              ${others.length || gone.length ? "" : `<p class="tk-note">還沒有其他任務可以選。</p>`}
+            </div>
+          </details>`;
+      };
+      const area = (key, label, rows, placeholder) => `
+        <div>
+          <label class="${LABEL_CLS}" for="task-${key}">${label}</label>
+          <textarea id="task-${key}" rows="${rows}" placeholder="${placeholder}" class="${FIELD_CLS}">${escapeHtml(t[key] || "")}</textarea>
+          ${TASK_CONFIRMABLE[key] ? `<label class="tk-check"><input type="checkbox" id="task-confirm-${key}" ${t.confirmed.includes(key) ? "checked" : ""} />我已確認。AI 只能補充，不能改掉這段原文</label>` : ""}
+        </div>`;
+      const html = `
+        <form id="task-form" class="space-y-3" novalidate>
+          <div>
+            <label class="${LABEL_CLS}" for="task-title">名稱</label>
+            <input id="task-title" type="text" value="${escapeHtml(cur ? t.title : (preset && preset.title) || "")}" maxlength="120" class="${FIELD_CLS}" />
+          </div>
+          ${cur ? "" : `
+            <div>
+              <label class="${LABEL_CLS}" for="task-id">英文代稱（會變成檔名，之後不能改）</label>
+              <input id="task-id" type="text" value="${escapeHtml((preset && preset.id) || "")}" placeholder="例如 buy-brewing-gear；留空會從名稱產生" autocapitalize="off" autocomplete="off" spellcheck="false" class="${FIELD_CLS}" />
+            </div>`}
+          <div class="tk-two">
+            <div>
+              <label class="${LABEL_CLS}" for="task-state">狀態</label>
+              <select id="task-state" class="tk-select w-full">
+                ${Object.keys(TASK_STATES).map((k) => `<option value="${k}" ${t.state === k ? "selected" : ""}>${TASK_STATES[k]}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="${LABEL_CLS}" for="task-node">連結的筆記節點</label>
+              <input id="task-node" type="text" list="task-node-list" value="${escapeHtml(t.node)}" placeholder="節點 id，可留空" autocapitalize="off" autocomplete="off" spellcheck="false" class="${FIELD_CLS}" />
+              <datalist id="task-node-list">${g.nodes.filter((n) => !isCaseNode(n) && !isTermNode(n)).map((n) => `<option value="${escapeHtml(n.id)}">${escapeHtml(n.title)}</option>`).join("")}</datalist>
+            </div>
+          </div>
+          <label class="tk-check"><input type="checkbox" id="task-optional" ${t.optional ? "checked" : ""} />可選支線：做不做都不影響主線</label>
+          ${picker("hard_deps", "硬依賴", "沒完成就不能開始")}
+          ${picker("after", "排程偏好", "建議先做，不會擋住")}
+          ${picker("related", "一般關聯", "只是參考")}
+          ${area("goal", "目標", 2, "這件工作要達成什麼")}
+          ${area("deliverable", "交付物", 2, "做完會留下什麼，可留空")}
+          ${area("acceptance", "驗收條件", 2, "怎樣算做完")}
+          ${area("body", "做法與備註", 3, "技術路徑、注意事項，可留空")}
+          <p id="task-form-error" class="tk-warn" hidden></p>
+          <button type="submit" class="${SUBMIT_CLS}">${cur ? "儲存" : "建立任務紀錄"}</button>
+        </form>`;
+      openRecordModal(cur ? `編輯：${t.title}` : "新增任務紀錄", html, async (form) => {
+        if (state.taskBusy) return;
+        const err = document.getElementById("task-form-error");
+        const fail = (msg) => { err.textContent = msg; err.hidden = false; err.scrollIntoView({ block: "nearest" }); };
+        const picked = (key) => [...form.querySelectorAll(`[data-pick="${key}"] input[type="checkbox"]:checked`)].map((x) => x.value);
+        const title = fieldVal("task-title");
+        if (!title) return fail("請填名稱。");
+        const nodeId = fieldVal("task-node");
+        if (nodeId && !g.nodeMap[nodeId]) return fail(`找不到節點 ${nodeId}。請填節點的 id，或留空。`);
+        const confirmed = Object.keys(TASK_CONFIRMABLE).filter((k) => document.getElementById(`task-confirm-${k}`).checked);
+        const want = {
+          title,
+          node: nodeId,
+          state: fieldVal("task-state"),
+          hard_deps: picked("hard_deps"),
+          after: picked("after"),
+          related: picked("related"),
+          optional: document.getElementById("task-optional").checked,
+          goal: fieldVal("task-goal"),
+          deliverable: fieldVal("task-deliverable"),
+          acceptance: fieldVal("task-acceptance"),
+          confirmed,
+          body: fieldVal("task-body")
+        };
+        let newId = id;
+        if (!cur) {
+          newId = fieldVal("task-id") || makeSlug(title, "");
+          if (!newId) return fail("名稱沒有英文或數字，請自己填一個英文代稱。");
+          if (!TASK_ID_RE.test(newId)) return fail("英文代稱只能用英數字和 - _ .，開頭必須是英數字。");
+          if (tasks.some((x) => x.id.toLowerCase() === newId.toLowerCase())) return fail(`已經有任務紀錄 ${newId}，請換一個英文代稱。`);
+        }
+        const loop = taskLoopIfSaved(tasks, newId, want.hard_deps);
+        if (loop) {
+          const name = (x) => x === newId ? title : (tasks.find((o) => o.id === x) || { title: x }).title;
+          return fail(`這樣會變成循環依賴：${loop.map(name).join(" 要等 ")}。請拿掉其中一條硬依賴。`);
+        }
+        const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+        const changes = {};
+        Object.keys(want).forEach((k) => { if (!cur || !same(want[k], cur[k])) changes[k] = want[k]; });
+        if (cur && !Object.keys(changes).length) { closeRecordModal(); openTaskDetail(id); return; }
+        state.taskBusy = true;
+        const btn = form.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        btn.textContent = "寫入中…";
+        const res = await writeTask(newId, changes, { create: !cur });
+        state.taskBusy = false;
+        if (!res.ok) {
+          btn.disabled = false;
+          btn.textContent = cur ? "儲存" : "建立任務紀錄";
+          return fail(`沒有寫入：${res.error}`);
+        }
+        showToast(res.local ? "已儲存（存在這個瀏覽器）" : (cur ? "已更新任務紀錄" : "已建立任務紀錄"));
+        closeRecordModal();
+        render();
+        openTaskDetail(newId);
+      });
+      const body = document.getElementById("record-body");
+      body.querySelectorAll("[data-pick]").forEach((box) => {
+        const count = box.querySelector("[data-pick-count]");
+        box.addEventListener("change", () => {
+          const n = box.querySelectorAll('input[type="checkbox"]:checked').length;
+          count.textContent = n ? `${n} 項` : "無";
+        });
+        const filter = box.querySelector("[data-pick-filter]");
+        if (filter) filter.addEventListener("input", () => {
+          const q = filter.value.trim().toLowerCase();
+          box.querySelectorAll("[data-pick-row]").forEach((row) => { row.hidden = !!q && !row.getAttribute("data-pick-row").includes(q); });
+        });
+      });
+    }
+
+    function bindTaskEvents() {
+      document.querySelectorAll("#app-view [data-task-open]").forEach((btn) => {
+        btn.addEventListener("click", () => { state.taskDeleteArm = ""; openTaskDetail(btn.getAttribute("data-task-open")); });
+      });
+      const nodeNew = document.getElementById("btn-node-new-task");
+      if (nodeNew) nodeNew.addEventListener("click", () => {
+        const n = buildGraphIndex().nodeMap[state.currentNodeId];
+        if (!n) return;
+        const taken = getTasks().some((t) => t.id.toLowerCase() === n.id.toLowerCase());
+        openTaskForm(null, { title: n.title, node: n.id, id: taken ? "" : n.id });
+      });
+      if (state.currentNodeId || state.tab !== "tasks") return;
+      const add = document.getElementById("btn-new-task");
+      if (add) add.addEventListener("click", () => openTaskForm(null, null));
+      document.querySelectorAll("[data-task-view]").forEach((btn) => btn.addEventListener("click", () => {
+        state.taskView = btn.getAttribute("data-task-view") === "map" ? "map" : "list";
+        saveJsonStorage(STORAGE_KEYS.taskView, state.taskView);
+        render();
+      }));
+      document.querySelectorAll("[data-task-filter]").forEach((btn) => btn.addEventListener("click", () => {
+        state.taskFilter = btn.getAttribute("data-task-filter");
+        render();
+      }));
+      const scope = document.getElementById("task-scope");
+      if (scope) scope.addEventListener("change", () => { state.taskScope = scope.value; render(); });
+      const soft = document.getElementById("task-soft");
+      if (soft) soft.addEventListener("change", () => { state.taskSoftLines = soft.checked; render(); });
+      const unfocus = document.getElementById("btn-task-unfocus");
+      if (unfocus) unfocus.addEventListener("click", () => { state.taskFocus = ""; render(); });
+      const search = document.getElementById("task-search");
+      if (search) search.addEventListener("input", (e) => {
+        state.taskQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const again = document.getElementById("task-search");
+        if (again) {
+          again.focus();
+          try { again.setSelectionRange(pos, pos); } catch { /* search fields on some browsers have no caret to set */ }
+        }
+      });
+    }
+
+    // =========================================================================
     // Render Components
     // =========================================================================
     // The prompt to paste into an AI chat: repo and branch come from the saved connection,
@@ -7544,7 +8703,7 @@
       }
 
       const activeNav = state.currentNodeId ? "" : state.tab;
-      ["roots", "all", "cases", "dict"].forEach((key) => {
+      ["roots", "all", "tasks", "cases", "dict"].forEach((key) => {
         const btn = document.getElementById(`nav-${key}`);
         btn.className = `py-2.5 flex flex-col items-center gap-1 text-[11px] font-medium transition ${
           activeNav === key ? "text-indigo-400" : "text-slate-400 hover:text-slate-200"
@@ -7970,6 +9129,7 @@
               </div>
             ` : ""}
             ${renderNodeRevisionInfo(n, g)}
+            ${renderNodeTasks(n)}
 
             <!-- 本層唯增紀錄 (Append-Only Logs, Owner Pinned Top) -->
             <div class="pt-2 border-t border-slate-800/80 space-y-2.5">
@@ -8142,8 +9302,9 @@
       const g = buildGraphIndex();
       const shell = document.getElementById("app-shell");
       if (shell) {
-        const isWideGrid = !state.currentNodeId && (state.viewMode === "grid" || (state.viewMode === "graph" && state.tab === "all")) && state.tab !== "cases" && state.tab !== "dict";
-        shell.className = `${isWideGrid || (!state.currentNodeId && state.tab === "dict") ? "max-w-6xl" : "max-w-3xl"} mx-auto min-h-screen flex flex-col pb-24 transition-all`;
+        const isWideGrid = !state.currentNodeId && (state.viewMode === "grid" || (state.viewMode === "graph" && state.tab === "all")) && state.tab !== "cases" && state.tab !== "dict" && state.tab !== "tasks";
+        const wideTasks = !state.currentNodeId && state.tab === "tasks" && state.taskView === "map";
+        shell.className = `${isWideGrid || wideTasks || (!state.currentNodeId && state.tab === "dict") ? "max-w-6xl" : "max-w-3xl"} mx-auto min-h-screen flex flex-col pb-24 transition-all`;
       }
       renderHeaderAndBreadcrumb(g);
       const view = document.getElementById("app-view");
@@ -8152,6 +9313,8 @@
         view.innerHTML = renderRecursiveNodeView(state.currentNodeId, g);
       } else if (state.tab === "all") {
         view.innerHTML = renderNodeListView(g, false);
+      } else if (state.tab === "tasks") {
+        view.innerHTML = renderTasksView(g);
       } else if (state.tab === "cases") {
         view.innerHTML = renderCasesView(g);
       } else if (state.tab === "dict") {
@@ -8201,6 +9364,7 @@
 
       bindSiteTreeEvents();
       bindRecordEvents();
+      bindTaskEvents();
       mountGraph();
       bindLinkPreviewEvents();
       bindRecentEvents();
@@ -8379,7 +9543,7 @@
       state.tab = "all";
       render();
     });
-    ["cases", "dict"].forEach((key) => {
+    ["tasks", "cases", "dict"].forEach((key) => {
       document.getElementById(`nav-${key}`).addEventListener("click", () => {
         state.currentNodeId = null;
         state.navTrail = [];

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// COMMIT-VERSE 的 MCP 伺服器：讓 AI 用工具查詢與寫入筆記 repo，寫入規則與網站一致（只增不改）。
+// COMMIT-VERSE 的 MCP 伺服器：讓 AI 用工具查詢與寫入筆記 repo，寫入規則與網站一致（節點與紀錄只增不改；任務紀錄可以修改）。
 // 不需要安裝任何套件。用法見 README「用 MCP 讓 AI 讀寫筆記」。
 //   node mcp/server.mjs --setup   設定筆記 repo 與 Token（只需一次）
 //   node mcp/server.mjs --check   測試連線
@@ -130,6 +130,177 @@ const logMarkdown = l => ['---', `id: ${l.id}`, `target_node_id: ${l.target}`, `
     ...l.stale ? ['stale: true'] : [], ...l.quote ? [`quote: ${quote(l.quote)}`] : []] : [],
   `author: ${l.author}`, ...l.respondsTo.length ? [`responds_to: [${l.respondsTo.join(', ')}]`] : [], `supersedes: [${l.supersedes.join(', ')}]`, `tags: ${tagList(l.tags)}`, '---', l.body].join('\n').trim() + '\n'
 
+// ---- 任務紀錄（tasks/<id>.md）。和節點、紀錄不同，任務紀錄可以直接修改：它只放現況，原因與證據仍寫成紀錄。
+// 兩個標記之間的規則和 index.html 的同名函式相同，改其中一邊時請一併檢查另一邊。
+// <task-core>
+const TASK_STATES = {todo: '待辦', doing: '進行中', done: '完成', cancelled: '取消'}
+const TASK_CONFIRMABLE = {goal: '目標', deliverable: '交付物', acceptance: '驗收條件'}
+const TASK_KEYS = ['id', 'title', 'node', 'state', 'hard_deps', 'after', 'related', 'optional', 'goal', 'deliverable', 'acceptance', 'confirmed', 'updated_by', 'updated_at']
+function taskFromMeta(id, meta, body) {
+  const txt = v => v === null || v === undefined || Array.isArray(v) ? '' : String(v)
+  const list = v => [...new Set((Array.isArray(v) ? v : v === null || v === undefined || v === '' ? [] : [v]).map(x => String(x).trim()).filter(x => ID_RE.test(x)))]
+  const who = txt(meta.updated_by || meta.author).trim().toLowerCase(), node = txt(meta.node).trim()
+  return {id, title: txt(meta.title).trim() || id, node: ID_RE.test(node) ? node : '', state: Object.hasOwn(TASK_STATES, txt(meta.state)) ? txt(meta.state) : 'todo',
+    hard_deps: list(meta.hard_deps), after: list(meta.after), related: list(meta.related), optional: meta.optional === true,
+    goal: txt(meta.goal), deliverable: txt(meta.deliverable), acceptance: txt(meta.acceptance), confirmed: list(meta.confirmed).filter(k => Object.hasOwn(TASK_CONFIRMABLE, k)),
+    updated_by: who || 'ai', updated_at: txt(meta.updated_at).trim(), author: who || 'ai',
+    extra: Object.keys(meta).filter(k => !TASK_KEYS.includes(k) && k !== 'author').map(k => [k, Array.isArray(meta[k]) ? meta[k].join(', ') : txt(meta[k])]), body: body || ''}
+}
+function taskYamlLine(key, v) {
+  const q = x => JSON.stringify(String(x ?? ''))
+  if (['hard_deps', 'after', 'related', 'confirmed'].includes(key)) return `${key}: [${(v || []).join(', ')}]`
+  if (key === 'optional') return v ? 'optional: true' : null
+  if (key === 'node' || key === 'updated_by') return v ? `${key}: ${v}` : null
+  if (key === 'id' || key === 'state') return `${key}: ${v}`
+  if (key === 'deliverable' || key === 'updated_at') return v ? `${key}: ${q(v)}` : null
+  return `${key}: ${q(v)}`
+}
+function buildTaskMarkdown(t) {
+  const lines = TASK_KEYS.map(k => taskYamlLine(k, t[k])).filter(l => l !== null)
+  for (const [k, v] of t.extra || []) lines.push(`${k}: ${JSON.stringify(String(v))}`)
+  return ['---', ...lines, '---', String(t.body || '').trim()].join('\n').trim() + '\n'
+}
+// 只改寫 changes 裡的欄位，檔案其他每一行都原樣保留。
+function patchTaskMarkdown(raw, changes) {
+  const lines = String(raw).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n'), start = lines.findIndex(l => l.trim() !== '')
+  if (start < 0 || lines[start].trim() !== '---') throw new Error('檔案缺少 Frontmatter，無法更新')
+  const end = lines.findIndex((l, i) => i > start && l.trim() === '---')
+  if (end < 0) throw new Error('檔案的 Frontmatter 沒有結尾，無法更新')
+  const fm = lines.slice(start + 1, end), at = key => fm.findIndex(l => l.startsWith(key + ':')), has = key => Object.hasOwn(changes, key)
+  const blockEnd = i => { let j = i + 1; while (j < fm.length && (/^\s+\S/.test(fm[j]) || /^-\s/.test(fm[j]))) j++; return j }
+  TASK_KEYS.forEach((key, order) => {
+    if (key === 'id' || !has(key)) return
+    const line = taskYamlLine(key, changes[key])
+    let pos = at(key)
+    if (pos >= 0) fm.splice(pos, blockEnd(pos) - pos)
+    else {
+      pos = fm.length
+      for (let k = order - 1; k >= 0; k--) { const a = at(TASK_KEYS[k]); if (a >= 0) { pos = blockEnd(a); break } }
+    }
+    if (line !== null) fm.splice(pos, 0, line)
+  })
+  const tail = has('body') ? ['---', String(changes.body || '').trim()] : lines.slice(end)
+  return [...lines.slice(0, start + 1), ...fm, ...tail].join('\n').replace(/\s*$/, '') + '\n'
+}
+// 只有硬依賴會擋住任務；after 只影響建議順序。「被阻塞」不存檔，每次從硬依賴算出來。
+function analyzeTasks(tasks) {
+  const byId = new Map(), ids = []
+  for (const t of tasks) if (!byId.has(t.id)) { byId.set(t.id, t); ids.push(t.id) }
+  const index = new Map(ids.map((id, i) => [id, i])), hard = new Map(), missing = new Map()
+  for (const id of ids) {
+    const have = [], gone = []
+    for (const d of new Set(byId.get(id).hard_deps || [])) (byId.has(d) ? have : gone).push(d)
+    hard.set(id, have); missing.set(id, gone)
+  }
+  const cycles = [], cycleOf = new Map(), num = new Map(), low = new Map(), stack = [], onStack = new Set()
+  let counter = 0
+  const visit = v => {
+    num.set(v, counter); low.set(v, counter); counter += 1; stack.push(v); onStack.add(v)
+    for (const w of hard.get(v)) {
+      if (!num.has(w)) { visit(w); low.set(v, Math.min(low.get(v), low.get(w))) }
+      else if (onStack.has(w)) low.set(v, Math.min(low.get(v), num.get(w)))
+    }
+    if (low.get(v) !== num.get(v)) return
+    const group = []
+    let w
+    do { w = stack.pop(); onStack.delete(w); group.push(w) } while (w !== v)
+    if (group.length > 1 || hard.get(v).includes(v)) {
+      group.sort((a, b) => index.get(a) - index.get(b))
+      for (const x of group) cycleOf.set(x, cycles.length)
+      cycles.push(group)
+    }
+  }
+  for (const id of ids) if (!num.has(id)) visit(id)
+  const dependents = new Map(ids.map(id => [id, []]))
+  for (const id of ids) for (const d of hard.get(id)) if (d !== id) dependents.get(d).push(id)
+  const stateOf = id => byId.get(id).state, open = id => stateOf(id) !== 'done' && stateOf(id) !== 'cancelled', byIndex = (a, b) => index.get(a) - index.get(b)
+  const info = new Map()
+  for (const id of ids) {
+    const t = byId.get(id), waitingOn = hard.get(id).filter(d => stateOf(d) !== 'done'), inCycle = cycleOf.has(id)
+    const stuck = inCycle || waitingOn.length > 0 || missing.get(id).length > 0
+    info.set(id, {status: !open(id) ? t.state : stuck ? 'blocked' : t.state === 'doing' ? 'doing' : 'ready', waitingOn, missing: missing.get(id), inCycle,
+      cycle: inCycle ? cycles[cycleOf.get(id)] : null, early: t.state === 'done' && stuck,
+      softWaiting: [...new Set(t.after || [])].filter(a => a !== id && byId.has(a) && open(a)), dependents: dependents.get(id), roots: [], deadEnds: [], unlocks: 0})
+  }
+  for (const id of ids) {
+    const me = info.get(id), seen = new Set([id]), queue = [...me.dependents]
+    while (queue.length) {
+      const d = queue.pop()
+      if (seen.has(d)) continue
+      seen.add(d)
+      if (open(d)) me.unlocks += 1
+      queue.push(...info.get(d).dependents)
+    }
+    if (me.status !== 'blocked') continue
+    const roots = [], dead = [], note = (x, why) => { if (!dead.some(e => e.id === x && e.why === why)) dead.push({id: x, why}) }
+    for (const m of me.missing) note(m, 'missing')
+    if (me.inCycle) note(id, 'cycle')
+    const walked = new Set([id]), todo = [...me.waitingOn]
+    while (todo.length) {
+      const d = todo.pop()
+      if (walked.has(d)) continue
+      walked.add(d)
+      const di = info.get(d)
+      if (di.status === 'ready' || di.status === 'doing') roots.push(d)
+      else if (di.status === 'cancelled') note(d, 'cancelled')
+      else if (di.status === 'blocked') {
+        for (const m of di.missing) note(m, 'missing')
+        if (di.inCycle) note(d, 'cycle')
+        todo.push(...di.waitingOn)
+      }
+    }
+    me.roots = roots.sort(byIndex)
+    me.deadEnds = dead
+  }
+  const freeIds = ids.filter(id => !cycleOf.has(id)), free = new Set(freeIds), edges = new Map(ids.map(id => [id, new Set()])), indeg = new Map(ids.map(id => [id, 0]))
+  const addEdge = (a, b) => { if (!edges.get(a).has(b)) { edges.get(a).add(b); indeg.set(b, indeg.get(b) + 1) } }
+  const reaches = (from, to) => {
+    const seen = new Set(), todo = [from]
+    while (todo.length) {
+      const x = todo.pop()
+      if (x === to) return true
+      if (seen.has(x)) continue
+      seen.add(x)
+      for (const y of edges.get(x)) todo.push(y)
+    }
+    return false
+  }
+  for (const id of freeIds) for (const d of hard.get(id)) if (free.has(d)) addEdge(d, id)
+  for (const id of freeIds) for (const a of byId.get(id).after || []) if (a !== id && free.has(a) && !reaches(id, a)) addEdge(a, id)
+  const order = [], avail = freeIds.filter(id => indeg.get(id) === 0)
+  while (avail.length) {
+    avail.sort(byIndex)
+    const id = avail.shift()
+    order.push(id)
+    for (const b of edges.get(id)) { indeg.set(b, indeg.get(b) - 1); if (indeg.get(b) === 0) avail.push(b) }
+  }
+  for (const id of ids) if (cycleOf.has(id)) order.push(id)
+  const rank = new Map(order.map((id, i) => [id, i]))
+  const next = order.filter(id => info.get(id).status === 'ready').sort((a, b) => (byId.get(a).optional ? 1 : 0) - (byId.get(b).optional ? 1 : 0)
+    || (info.get(a).softWaiting.length ? 1 : 0) - (info.get(b).softWaiting.length ? 1 : 0) || rank.get(a) - rank.get(b))
+  const counts = {ready: 0, doing: 0, blocked: 0, done: 0, cancelled: 0, total: ids.length}
+  for (const id of ids) counts[info.get(id).status] += 1
+  return {ids, byId, info, cycles, order, next, counts}
+}
+function taskLoopIfSaved(tasks, id, hardDeps) {
+  const deps = new Map(tasks.map(t => [t.id, t.hard_deps || []]))
+  deps.set(id, hardDeps || [])
+  const trail = [id], seen = new Set()
+  const walk = cur => {
+    for (const d of deps.get(cur) || []) {
+      if (d === id) { trail.push(id); return true }
+      if (seen.has(d)) continue
+      seen.add(d)
+      trail.push(d)
+      if (walk(d)) return true
+      trail.pop()
+    }
+    return false
+  }
+  return walk(id) ? trail : null
+}
+// </task-core>
+
 // ---- 讀取整個筆記 repo。檔案內容依 blob sha 快取在本機，之後只抓有變動的檔案 ----
 async function blob(cfg, sha) {
   const file = path.join(CACHE, sha)
@@ -152,14 +323,21 @@ async function load() {
   let tree
   try { tree = await gh(cfg, `/git/trees/${encodeURIComponent(cfg.branch)}?recursive=1`) }
   catch (e) { if (e.status !== 404 && e.status !== 409) throw e; tree = {tree: []} }
-  const files = tree.tree.filter(f => f.type === 'blob' && /^(nodes|logs)\/[^/]+\.md$/.test(f.path))
-  const nodes = new Map(), logs = new Map(), skipped = []
+  const files = tree.tree.filter(f => f.type === 'blob' && /^(nodes|logs|tasks)\/[^/]+\.md$/.test(f.path))
+  const nodes = new Map(), logs = new Map(), tasks = new Map(), skipped = []
   let next = 0
   await Promise.all(Array.from({length: 8}, async () => {
     while (next < files.length) {
       const f = files[next++]
       try {
-        const item = readItem(f.path, await blob(cfg, f.sha))
+        const raw = await blob(cfg, f.sha)
+        if (f.path.startsWith('tasks/')) {
+          const {meta, body} = parseFile(raw), id = String(meta.id || f.path.split('/').pop().replace(/\.md$/, '')).trim()
+          if (!ID_RE.test(id)) throw new Error('id 不合規則')
+          if (!tasks.has(id)) tasks.set(id, {...taskFromMeta(id, meta, body), path: f.path, raw})
+          continue
+        }
+        const item = readItem(f.path, raw)
         ;(f.path.startsWith('nodes/') ? nodes : logs).set(item.id, item)
       } catch (e) { if (e.status) throw e; skipped.push(f.path) }
     }
@@ -202,7 +380,7 @@ async function load() {
     while (stack.length) { const x = nodes.get(stack.pop()); if (!x || seen.has(x.id)) continue; seen.add(x.id); if (x.parents.length) stack.push(...x.parents); else roots.add(x.id) }
     if (roots.size && [...roots].every(r => quietRoots.includes(r))) quiet.add(n.id)
   }
-  const db = {cfg, nodes, logs, superseded, skipped, cases, terms, quietRoots, quiet, paths: new Set(tree.tree.map(f => f.path.toLowerCase()))}
+  const db = {cfg, nodes, logs, tasks, superseded, skipped, cases, terms, quietRoots, quiet, paths: new Set(tree.tree.map(f => f.path.toLowerCase()))}
   // 關聯的來源是節點或單一筆紀錄；沒有寫 from（或 from 不存在）就算在它掛的節點上。
   db.links = ordered('link').map(l => {
     const from = l.from && (nodes.has(l.from) || isNote(logs.get(l.from))) ? l.from : l.target
@@ -251,6 +429,24 @@ async function create(db, file, markdown, author) {
     author: {name: author, email: `${author}@agents.invalid`}}})
 }
 
+// 一次提交好幾個檔案（任務紀錄加上說明它的紀錄），不是全有就是全無。build 每次都拿「此刻」repo 裡的內容來算，
+// 所以別人剛改過同一個檔案時，是在對方的版本上再套用這次的修改；分支被別人先推進了就整個重來，不強制覆蓋。
+async function commitFiles(cfg, build, message, author) {
+  const ref = `heads/${encodePath(cfg.branch)}`
+  for (let attempt = 0; ; attempt++) {
+    const head = (await gh(cfg, `/git/ref/${ref}`)).object.sha, base = (await gh(cfg, `/git/commits/${head}`)).tree.sha
+    const current = async file => {
+      try { return Buffer.from((await gh(cfg, `/contents/${encodePath(file)}?ref=${head}`)).content, 'base64').toString('utf8') }
+      catch (e) { if (e.status === 404) return null; throw e }
+    }
+    const files = await build(current)
+    const tree = await gh(cfg, '/git/trees', {method: 'POST', body: {base_tree: base, tree: files.map(f => ({path: f.path, mode: '100644', type: 'blob', content: f.content}))}})
+    const commit = await gh(cfg, '/git/commits', {method: 'POST', body: {message, tree: tree.sha, parents: [head], author: {name: author, email: `${author}@agents.invalid`, date: new Date().toISOString()}}})
+    try { await gh(cfg, `/git/refs/${ref}`, {method: 'PATCH', body: {sha: commit.sha, force: false}}); return files }
+    catch (e) { if ((e.status !== 409 && e.status !== 422) || attempt >= 3) throw e }
+  }
+}
+
 // ---- 工具 ----
 const need = (v, name, max = 200) => {
   const s = String(v ?? '').replace(/\s*\n\s*/g, ' ').trim()
@@ -278,6 +474,31 @@ const slugOf = (s, fallback) => (String(s || '').toLowerCase().replace(/[^a-z0-9
 function freshLogId(db, base) {
   for (let i = 1; ; i++) { const id = i === 1 ? base : `${base}-${i}`; if (!db.paths.has(`logs/${id}.md`.toLowerCase())) return id }
 }
+// ---- 任務紀錄的顯示與檢查 ----
+const TASK_STATUS = {ready: '可執行', doing: '進行中', blocked: '被阻塞', done: '完成', cancelled: '取消'}
+const taskName = (a, id) => a.byId.has(id) ? `${a.byId.get(id).title}（${id}）` : `${id}（找不到這筆任務紀錄）`
+function taskWhy(a, id) {
+  const i = a.info.get(id)
+  if (i.status === 'blocked') return i.inCycle ? `循環依賴：${[...i.cycle, i.cycle[0]].join(' → ')}` : i.missing.length ? `硬依賴指向不存在的任務紀錄：${i.missing.join('、')}` : `等：${i.waitingOn.join('、')}`
+  if (i.status === 'ready') return i.softWaiting.length ? `可以開始；排程上擁有者偏好先做 ${i.softWaiting.join('、')}` : '可以開始'
+  if (i.status === 'done' && i.early) return '硬依賴還沒完成就標了完成'
+  return ''
+}
+const taskLine = (a, id) => { const t = a.byId.get(id), why = taskWhy(a, id); return `${id} | ${TASK_STATUS[a.info.get(id).status]} | ${t.title}${t.optional ? ' | 可選支線' : ''}${t.hard_deps.length ? ' | 硬依賴：' + t.hard_deps.join(', ') : ''}${why ? ' | ' + why : ''}` }
+const taskOf = (db, v) => { const id = idArg(v, 'id'); if (!db.tasks.has(id)) throw new Error(`找不到任務紀錄 ${id}，請先用 list_tasks 確認`); return db.tasks.get(id) }
+const taskRefs = (db, v, name, self) => [...new Set((Array.isArray(v) ? v : []).map(x => {
+  const id = idArg(x, name)
+  if (id !== self && !db.tasks.has(id)) throw new Error(`${name} 找不到任務紀錄 ${id}。要依賴還沒建立的任務，請先用 add_task 建立它`)
+  return id
+}))]
+const longText = (v, name, max = 4000) => { const s = String(v ?? '').replace(/\r\n?/g, '\n').trim(); if (s.length > max) throw new Error(`${name} 太長（最多 ${max} 字）`); return s }
+const isoNow = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z')
+function checkLoop(db, id, hardDeps) {
+  const loop = taskLoopIfSaved([...db.tasks.values()], id, hardDeps)
+  if (loop) throw new Error(`這樣會變成循環依賴：${loop.join(' 要等 ')}。請拿掉其中一條硬依賴`)
+}
+
+
 const INCLUDE_SKIPPED = {type: 'boolean', description: '設為 true 才會包含「例行讀取排除清單」上的根專案和它們底下的節點。只有使用者明確要求讀那些內容時才用'}
 const quietNote = (db, n, what) => n ? `\n（例行讀取排除清單：${db.quietRoots.join('、')}。已略過 ${n} ${what}。使用者明確要求時，加上 include_skipped: true，或直接用 get_node 指定節點。）` : ''
 const nodeLine = n => `${n.id} | ${n.kind} | ${n.caseId ? `案件 ${n.caseId} ${CASE_STATUS[n.recordStatus]}` : n.term ? `代號 ${n.term} ${TERM_STATUS[n.recordStatus]}` : n.status} | ${n.title}${n.parents.length ? ' | 上層：' + n.parents.join(', ') : ''}`
@@ -285,6 +506,10 @@ const snippet = (s, q) => { const i = s.toLowerCase().indexOf(q); return i < 0 ?
 
 const str = description => ({type: 'string', description}), strList = description => ({type: 'array', items: {type: 'string'}, description})
 const AUTHOR = str('你自己的名字，例如 claude、codex、gemini、chatgpt。不可填 me')
+const TASK_FIELDS = {title: str('任務名稱'), node: str('連結的筆記節點 id。說明、討論、證據都放在那個節點底下；填空字串解除連結'),
+  hard_deps: strList('硬依賴：這些任務沒完成就無法開始。只放真的缺了就做不了的，不要把「想先做」放進來'), after: strList('排程偏好：建議先做的任務，不會擋住這一筆'),
+  related: strList('一般關聯：只是參考，不影響執行'), optional: {type: 'boolean', description: '可選支線：做不做都不影響主線'},
+  goal: str('目標：這件工作要達成什麼'), deliverable: str('交付物：做完會留下什麼'), acceptance: str('驗收條件：怎樣算做完'), body: str('做法與備註：技術路徑、注意事項。這一欄可以自由改寫')}
 const TOOLS = [
   {name: 'list_nodes', read: true, description: '列出節點（id、類型、狀態、標題、上層）。可只列某個節點的下一層，或只列根專案。寫入前先用它確認要掛在哪裡。',
     props: {parent: str('只列這個節點的下一層；填 "root" 只列根專案；不填列出全部'), include_skipped: INCLUDE_SKIPPED},
@@ -304,6 +529,7 @@ const TOOLS = [
       const mark = l => { const ks = linksFrom(db, l.id); return (ks.some(k => k.log.stale) ? ' | 非最新資料' : '') + (ks.length ? ` | 關聯 ${ks.length} 筆` : '') }
       return [`# ${n.title}（${n.id}）`, `類型：${n.kind}｜狀態：${n.status}｜建立者：${n.author}${n.revised ? `｜目前本文來自改版 ${n.revised}（${n.textAuthor}）` : ''}`,
         `上層：${n.parents.join(', ') || '（根專案）'}`, n.tags.length ? `標籤：${n.tags.join(', ')}` : '', recordLine(n), `摘要：${n.summary || '（無）'}`,
+        ...(() => { const mine = [...db.tasks.values()].filter(t => t.node === n.id); if (!mine.length) return []; const an = analyzeTasks([...db.tasks.values()]); return mine.map(t => `任務紀錄：${taskLine(an, t.id)}`) })(),
         same.length ? `同一個代號還有其他定義（由擁有者裁決哪個算數）：${same.join(', ')}` : '',
         ...n.rulings.length ? ['', '## 裁決歷史（新到舊）', ...[...n.rulings].reverse().map(l => `${l.id} | ${(n.caseId ? CASE_STATUS : TERM_STATUS)[l.rulingStatus] || l.rulingStatus} | ${l.author === 'me' ? '擁有者裁決' : l.author + ' 的建議，不影響狀態'} | ${l.body.replace(/\s+/g, ' ')}`)] : [],
         ...from.length ? ['', '## 這個節點的關聯', ...from.map(k => linkLine(db, k))] : [],
@@ -433,10 +659,121 @@ const TOOLS = [
       const list = [...db.nodes.values()].filter(n => n.term && (!series || n.series.toLowerCase() === series) && (!q || `${n.term}\n${n.label}\n${n.series}\n${n.title}\n${n.summary}\n${n.scope}\n${n.body}`.toLowerCase().includes(q)))
         .sort((x, y) => (x.series + '|' + x.term).localeCompare(y.series + '|' + y.term, undefined, {numeric: true}))
       return list.length ? list.map(n => `${n.label && n.label !== n.term ? `${n.label}（代號 ${n.term}）` : n.term} | ${n.series || '（無系列）'} | ${TERM_STATUS[n.recordStatus]} | 定義：${n.summary || '（未填）'} | 適用範圍：${n.scope || '（未填）'} | 節點 ${n.id} | 來源關聯 ${linksFrom(db, n.id).length + n.sources.length} 筆${n.recordStatus !== 'retired' && open(n.term) ? ` | 同代號有 ${live(n.term).length} 個定義，待裁決` : ''}`).join('\n') : '沒有符合的代號'
+    }},
+  {name: 'list_tasks', read: true, description: '列出任務紀錄與算出來的現況：哪些現在可以開始、哪些被擋住和原因、建議的施工順序、有沒有循環依賴。只有硬依賴會擋住任務；排程偏好只影響建議順序。',
+    props: {status: {type: 'string', enum: Object.keys(TASK_STATUS), description: 'ready 可執行、doing 進行中、blocked 被阻塞、done 完成、cancelled 取消；不填列出全部'}, node: str('只列連到這個節點的任務'), query: str('關鍵字（名稱、目標、驗收、做法）')},
+    async run(db, a) {
+      const all = [...db.tasks.values()], an = analyzeTasks(all), q = String(a.query || '').trim().toLowerCase(), c = an.counts
+      if (!all.length) return '還沒有任務紀錄。用 add_task 建立。'
+      const list = an.order.filter(id => { const t = an.byId.get(id); return (!a.status || an.info.get(id).status === a.status) && (!a.node || t.node === a.node) && (!q || `${t.id}\n${t.title}\n${t.goal}\n${t.deliverable}\n${t.acceptance}\n${t.body}`.toLowerCase().includes(q)) })
+      const head = [`共 ${c.total} 筆：可執行 ${c.ready}、進行中 ${c.doing}、被阻塞 ${c.blocked}、完成 ${c.done}、取消 ${c.cancelled}`,
+        an.next.length ? `建議下一步：${an.next.slice(0, 3).map(id => taskName(an, id)).join('、')}` : '',
+        ...an.cycles.map(cy => `循環依賴（裡面的任務永遠等不到彼此，需解除其中一條硬依賴）：${[...cy, cy[0]].join(' → ')}`)].filter(Boolean)
+      return [...head, '', '依建議施工順序：', ...(list.length ? list.map(id => taskLine(an, id)) : ['（沒有符合的任務）'])].join('\n')
+    }},
+  {name: 'get_task', read: true, description: '讀一筆任務紀錄：現況、為什麼被擋住、要先推進哪些任務、完成後會解開哪些任務，以及目標、交付物、驗收條件和哪些是擁有者確認過的。',
+    props: {id: str('任務紀錄 id')}, required: ['id'],
+    async run(db, a) {
+      const t = taskOf(db, a.id), an = analyzeTasks([...db.tasks.values()]), i = an.info.get(t.id), names = l => l.map(x => taskName(an, x)).join('、')
+      const mark = k => t.confirmed.includes(k) ? '（擁有者已確認：只能補充，不能改掉原文）' : ''
+      return [`# ${t.title}（${t.id}）`, `現況：${TASK_STATUS[i.status]}${t.optional ? '｜可選支線' : ''}｜最後更新：${t.updated_by}${t.updated_at ? ' ' + t.updated_at : ''}`,
+        taskWhy(an, t.id), i.roots.length ? `要先推進：${names(i.roots)}` : '',
+        ...i.deadEnds.filter(e => e.why === 'cancelled').map(e => `前置 ${taskName(an, e.id)} 已取消，這條路走不通`),
+        t.node ? `筆記節點：${t.node}${db.nodes.has(t.node) ? `「${db.nodes.get(t.node).title}」` : '（找不到這個節點）'}` : '筆記節點：（未連結）',
+        `硬依賴：${names(t.hard_deps) || '無'}`, t.after.length ? `排程偏好（建議先做，不會擋住）：${names(t.after)}` : '', t.related.length ? `一般關聯：${names(t.related)}` : '',
+        i.dependents.length ? `完成後解開：${names(i.dependents)}` : '',
+        '', `## 目標${mark('goal')}`, t.goal || '（未填）', '', `## 交付物${mark('deliverable')}`, t.deliverable || '（未填）', '', `## 驗收條件${mark('acceptance')}`, t.acceptance || '（未填）',
+        '', '## 做法與備註', t.body || '（空白）', ...t.extra.length ? ['', '## 其他欄位', ...t.extra.map(([k, v]) => `${k}：${v}`)] : []].filter((x, n, arr) => x !== '' || (arr[n + 1] || '').startsWith('#')).join('\n')
+    }},
+  {name: 'add_task', description: '建立一筆任務紀錄（tasks/<id>.md）。任務紀錄只放現況；討論、證據、決定仍用 add_log 寫在筆記節點底下。先用 list_tasks 確認沒有重複。新任務從待辦或進行中開始，不能直接建立成完成。',
+    props: {id: str('英文代稱，會變成檔名，之後不能改。任務對應某個筆記節點時，建議用同一個 id'), ...TASK_FIELDS, state: {type: 'string', enum: ['todo', 'doing'], description: 'todo 待辦（預設）、doing 進行中'}, author: AUTHOR},
+    required: ['id', 'title', 'author'],
+    async run(db, a) {
+      const author = authorArg(a.author), id = idArg(a.id, 'id')
+      if ([...db.tasks.keys()].some(k => k.toLowerCase() === id.toLowerCase()) || db.paths.has(`tasks/${id}.md`.toLowerCase())) throw new Error(`已經有任務紀錄 ${id}。要修改請用 update_task`)
+      if (a.state && a.state !== 'todo' && a.state !== 'doing') throw new Error('新任務只能從 todo 或 doing 開始。完成或取消請在建立後用 update_task，並附上證據或說明')
+      const node = a.node ? existing(db, a.node, 'node') : '', hard = taskRefs(db, a.hard_deps, 'hard_deps', id)
+      checkLoop(db, id, hard)
+      const t = taskFromMeta(id, {title: need(a.title, 'title', 120), node, state: a.state === 'doing' ? 'doing' : 'todo', hard_deps: hard, after: taskRefs(db, a.after, 'after', id).filter(x => x !== id),
+        related: taskRefs(db, a.related, 'related', id).filter(x => x !== id), optional: a.optional === true, goal: longText(a.goal, 'goal'), deliverable: longText(a.deliverable, 'deliverable'),
+        acceptance: longText(a.acceptance, 'acceptance'), confirmed: [], updated_by: author, updated_at: isoNow()}, longText(a.body, 'body', BODY_LIMIT))
+      await create(db, `tasks/${id}.md`, buildTaskMarkdown(t), author)
+      const an = analyzeTasks([...db.tasks.values(), t])
+      return `已建立任務紀錄 ${id}，現況：${TASK_STATUS[an.info.get(id).status]}${taskWhy(an, id) ? `（${taskWhy(an, id)}）` : ''}。`
+    }},
+  {name: 'update_task', description: `修改一筆任務紀錄，只填要改的欄位。發現更好的做法可以直接改依賴與做法，不必先問擁有者。但有三條界線：
+一、擁有者確認過的目標、交付物、驗收條件只能補充，新內容必須完整保留原文；不可改變目標的原意，也不可降低交付或驗收標準。需要改寫時，在回覆裡向擁有者提出，由擁有者決定。
+二、改了目標、交付物或驗收條件，或把任務取消，必須填 change_note 說明改了什麼、為什麼；這段說明會連同改動前後的內容自動記成一筆紀錄。
+三、把狀態改成 done 必須附上完成的證據（evidence，或 evidence_log 填一筆已經寫好的紀錄），而且硬依賴都要已完成。
+「被阻塞」不用也不能寫入，它是從硬依賴算出來的。`,
+    props: {id: str('任務紀錄 id'), ...TASK_FIELDS, state: {type: 'string', enum: Object.keys(TASK_STATES), description: 'todo 待辦、doing 進行中、done 完成、cancelled 取消'},
+      change_note: str('改了目標、交付物、驗收條件，或取消任務時必填：改了什麼、為什麼'), evidence: str('狀態改成 done 時：完成的證據，例如測試結果、程式位置、提交、實際操作的結果'),
+      evidence_log: str('狀態改成 done 時：已經寫好的證據紀錄 id（代替 evidence）'), author: AUTHOR},
+    required: ['id', 'author'],
+    async run(db, a) {
+      const author = authorArg(a.author), id = taskOf(db, a.id).id, has = k => a[k] !== undefined && a[k] !== null
+      if (has('confirmed')) throw new Error('confirmed 只有擁有者能改（在網站上勾選）')
+      const want = {}
+      if (has('title')) want.title = need(a.title, 'title', 120)
+      if (has('node')) want.node = String(a.node).trim() ? existing(db, a.node, 'node') : ''
+      if (has('state')) { if (!Object.hasOwn(TASK_STATES, a.state)) throw new Error(`state 只能是 ${Object.keys(TASK_STATES).join('、')}`); want.state = a.state }
+      if (has('hard_deps')) want.hard_deps = taskRefs(db, a.hard_deps, 'hard_deps', id)
+      for (const k of ['after', 'related']) if (has(k)) want[k] = taskRefs(db, a[k], k, id).filter(x => x !== id)
+      if (has('optional')) want.optional = a.optional === true
+      for (const k of ['goal', 'deliverable', 'acceptance']) if (has(k)) want[k] = longText(a[k], k)
+      if (has('body')) want.body = longText(a.body, 'body', BODY_LIMIT)
+      const note = has('change_note') ? longText(a.change_note, 'change_note', 2000) : '', evidence = has('evidence') ? longText(a.evidence, 'evidence', BODY_LIMIT) : ''
+      const evidenceLog = has('evidence_log') ? idArg(a.evidence_log, 'evidence_log') : ''
+      if (evidenceLog && !isNote(db.logs.get(evidenceLog))) throw new Error(`evidence_log 找不到紀錄 ${evidenceLog}`)
+      let result = ''
+      const files = await commitFiles(db.cfg, async current => {
+        // 以「此刻」repo 裡的檔案為準：別人剛改過別的欄位，這裡不會蓋掉
+        const file = `tasks/${id}.md`, raw = await current(file)
+        if (raw === null) throw new Error(`任務紀錄 ${id} 已經不在了`)
+        const parsed = parseFile(raw), cur = taskFromMeta(id, parsed.meta, parsed.body), same = (x, y) => JSON.stringify(x) === JSON.stringify(y)
+        const changes = {}
+        for (const k of Object.keys(want)) if (!same(want[k], cur[k])) changes[k] = want[k]
+        if (!Object.keys(changes).length) throw Object.assign(new Error('沒有任何欄位需要修改'), {noop: true})
+        const others = [...db.tasks.values()].filter(t => t.id !== id), next = {...cur, ...changes}
+        if (changes.hard_deps) checkLoop(db, id, changes.hard_deps)
+        const texts = Object.keys(TASK_CONFIRMABLE).filter(k => Object.hasOwn(changes, k))
+        for (const k of texts) if (cur.confirmed.includes(k) && cur[k].trim() && !changes[k].includes(cur[k].trim()))
+          throw new Error(`「${TASK_CONFIRMABLE[k]}」是擁有者確認過的，只能補充，新內容必須完整保留原文。需要改寫請在回覆裡向擁有者提出。原文：${cur[k].trim()}`)
+        const cancelling = changes.state === 'cancelled', finishing = changes.state === 'done'
+        if ((texts.length || cancelling) && !note) throw new Error(`${cancelling ? '取消任務' : `改了${texts.map(k => TASK_CONFIRMABLE[k]).join('、')}`}必須填 change_note，說明改了什麼、為什麼`)
+        if (finishing) {
+          if (!evidence && !evidenceLog) throw new Error('把狀態改成 done 必須附上完成的證據：填 evidence，或用 evidence_log 指向一筆已經寫好的紀錄')
+          const an = analyzeTasks([...others, next]), i = an.info.get(id)
+          if (i.early) throw new Error(`硬依賴還沒完成，不能標為完成：${[...i.waitingOn, ...i.missing].join('、')}${i.inCycle ? '（循環依賴）' : ''}。先完成它們；如果其實不需要，先用 hard_deps 解除並說明原因`)
+        }
+        const out = []
+        if (texts.length || cancelling || (finishing && evidence)) {
+          if (!next.node || !db.nodes.has(next.node)) throw new Error('這筆任務沒有連到筆記節點，說明和證據沒有地方放。請在同一次呼叫用 node 連到一個節點')
+          const stamp12 = stamp(), taken = f => db.paths.has(f.toLowerCase()) || out.some(o => o.path.toLowerCase() === f.toLowerCase())
+          const fresh = base => { for (let n = 1; ; n++) { const lid = n === 1 ? base : `${base}-${n}`; if (!taken(`logs/${lid}.md`)) return lid } }
+          if (texts.length || cancelling) {
+            const lid = fresh(`${stamp12}-${next.node}-${author}-task-change`)
+            const body = [`任務紀錄：${id}`, '', note, ...texts.flatMap(k => ['', `## ${TASK_CONFIRMABLE[k]}`, '改動前：', cur[k] || '（空白）', '', '改動後：', changes[k] || '（空白）'])].join('\n')
+            out.push({path: `logs/${lid}.md`, content: logMarkdown({id: lid, target: next.node, type: 'log', title: cancelling ? `取消任務：${next.title}` : `任務異動：${next.title}（${texts.map(k => TASK_CONFIRMABLE[k]).join('、')}）`,
+              author, respondsTo: [], supersedes: [], tags: [], body})})
+          }
+          if (finishing && evidence) {
+            const lid = fresh(`${stamp12}-${next.node}-${author}-task-done`)
+            out.push({path: `logs/${lid}.md`, content: logMarkdown({id: lid, target: next.node, type: 'log', title: `完成證據：${next.title}`, author, respondsTo: [], supersedes: [], tags: [], body: `任務紀錄：${id}\n\n${evidence}`})})
+          }
+        }
+        out.unshift({path: file, content: patchTaskMarkdown(raw, {...changes, updated_by: author, updated_at: isoNow()})})
+        const an = analyzeTasks([...others, next]), freed = an.info.get(id).dependents.filter(d => an.info.get(d).status === 'ready')
+        result = `已更新任務紀錄 ${id}（${Object.keys(changes).join('、')}），現況：${TASK_STATUS[an.info.get(id).status]}${taskWhy(an, id) ? `（${taskWhy(an, id)}）` : ''}。`
+          + (out.length > 1 ? `同時記了 ${out.length - 1} 筆紀錄：${out.slice(1).map(o => o.path.slice(5, -3)).join('、')}。` : '') + (finishing && freed.length ? `現在可以開始：${freed.join('、')}。` : '')
+        return out
+      }, `Update tasks/${id}.md (author: ${author})`, author).catch(e => { if (e.noop) return null; throw e })
+      return files ? result : '沒有任何欄位需要修改。'
     }}
 ]
 const INSTRUCTIONS = `這是使用者的私人筆記（COMMIT-VERSE）。樹狀結構：根專案 > 子議題 > 方案，每個節點底下可掛紀錄。
-寫入前先用 list_nodes 或 search 找到要掛的節點，不要建立重複的節點。只能新增：補充內容用 add_log，更新節點本文用 revise_node。
+寫入前先用 list_nodes 或 search 找到要掛的節點，不要建立重複的節點。節點和紀錄只能新增：補充內容用 add_log，更新節點本文用 revise_node。
+任務紀錄（list_tasks、get_task、add_task、update_task）是唯一可以直接修改的資料：它只放一件工作的現況（狀態、硬依賴、排程偏好、目標、交付物、驗收條件）。開工前先用 list_tasks 看哪些可以開始、哪些被擋住。發現更好的做法可以直接改依賴與做法；但不可改變擁有者確認過的目標原意，不可降低交付或驗收標準，也不可為了能標完成而改小任務。改了目標、交付物、驗收條件或取消任務要寫 change_note，標為完成要附證據。原因、討論、證據仍寫成紀錄，不要塞進任務紀錄。
 author 一律填你自己的名字。狀態、等級、採用、釘選由擁有者自己設定；有建議就在回覆裡說明，不要寫進筆記。
 案件（有 case_id 的節點）的現況只看擁有者在案件節點上的最新裁決，用 list_cases 或 get_node 查，不要在別處另外記狀態，也不要自己裁決。
 要讓節點或「單獨一筆紀錄」指向案件、其他筆記、新定義或別的知識庫，用 add_link；資料過時用 add_link 加 stale，原文不要改。「非最新資料」和「廢案」是兩回事。
@@ -447,7 +784,7 @@ author 一律填你自己的名字。狀態、等級、採用、釘選由擁有�
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 async function handle(m) {
   if (m.method === 'initialize') return {protocolVersion: VERSIONS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONS[1],
-    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.3.0'}, instructions: INSTRUCTIONS}
+    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.4.0'}, instructions: INSTRUCTIONS}
   if (m.method === 'ping') return {}
   if (m.method === 'tools/list') return {tools: TOOLS.map(t => ({name: t.name, description: t.description, annotations: {readOnlyHint: !!t.read},
     inputSchema: {type: 'object', properties: t.props, required: t.required || []}}))}
@@ -474,7 +811,7 @@ function serve() {
 // ---- 設定與檢查 ----
 async function check() {
   const cfg = readConfig(), repo = await gh(cfg, ''), db = await load()
-  console.log(`已連上 ${repo.full_name}（${repo.private ? '私人' : '公開'}），分支 ${cfg.branch}：${db.nodes.size} 個節點、${db.logs.size} 筆紀錄。`)
+  console.log(`已連上 ${repo.full_name}（${repo.private ? '私人' : '公開'}），分支 ${cfg.branch}：${db.nodes.size} 個節點、${db.logs.size} 筆紀錄、${db.tasks.size} 筆任務紀錄。`)
   if (!repo.private) console.log('注意：這個 repo 是公開的，任何人都看得到你的筆記。')
   if (db.skipped.length) console.log(`格式不合而略過的檔案：${db.skipped.join('、')}`)
 }
