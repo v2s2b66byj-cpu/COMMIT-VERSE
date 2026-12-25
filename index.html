@@ -6108,6 +6108,24 @@
       });
       return { nodes, logs, dropLogs: decisionMarks(group, g), marked };
     }
+    // New codes filed with "the owner already decided to use this" (suggest: keep), that have one definition and no ruling yet.
+    // They are listed on the to-do page so the owner can make them all current in one go instead of ruling on each one.
+    function termsProposed(g) {
+      return g.nodes.filter((n) => isTermNode(n) && n.suggest === "keep" && termStatusOf(n, g) === "pending"
+        && (g.termsByCode[String(n.term).toLowerCase()] || []).length === 1 && String(n.summary || "").trim())
+        .sort((a, b) => `${a.series || ""}|${a.term}`.localeCompare(`${b.series || ""}|${b.term}`, undefined, { numeric: true }));
+    }
+    async function approveProposed(ids) {
+      const g = buildGraphIndex();
+      const ok = new Set(termsProposed(g).map((n) => n.id));
+      const list = ids.filter((id) => ok.has(id)).map((id) => g.nodeMap[id]);
+      if (!list.length) return;
+      const saved = await saveDecisions(list.map((n) => ({ group: termGroup(n.term, g), keep: [{ id: n.id, label: "" }], retire: [] })),
+        list.length > 1 ? `${list.length} 個代號設為現行` : `${list[0].term} 設為現行`);
+      const after = buildGraphIndex();
+      if (saved && state.dictFilter === "todo" && !termsProposed(after).length && !termGroups(after).some((x) => x.open)) state.dictFilter = "";
+      render();
+    }
     async function saveDecisions(plans, doneText) {
       if (state.dictBusy) return false;
       state.dictBusy = true;
@@ -6804,7 +6822,8 @@
       const open = groups.filter((x) => x.open);
       const done = groups.filter((x) => !x.open);
       const live = all.filter((n) => termStatusOf(n, g) !== "retired");
-      const filter = state.dictFilter || (open.length ? "todo" : "table");
+      const proposed = termsProposed(g);
+      const filter = state.dictFilter || (open.length || proposed.length ? "todo" : "table");
       const asTable = filter === "table";
       const byGroup = !q && (filter === "todo" || filter === "done");
       const shown = q ? all.filter((n) => `${n.term} ${termLabelOf(n, g)} ${n.series || ""} ${n.title} ${n.summary || ""} ${n.scope || ""} ${n.body || ""}`.toLowerCase().includes(q))
@@ -6820,6 +6839,25 @@
           <div class="flex items-center gap-2 flex-wrap px-1"><h3 class="text-xs font-semibold text-slate-300">${label}（${list.length}）</h3>${extra || ""}</div>
           ${list.map((x) => groupRow(x, g)).join("")}
         </div>` : "");
+      // What is waiting for one tap comes first, above the overview of settled codes.
+      const proposedHtml = `
+                <div id="dict-proposed" class="space-y-2">
+                  <div class="flex items-center gap-2 flex-wrap px-1">
+                    <h3 class="text-xs font-semibold text-slate-300">新的代號，建議設為現行（${proposed.length}）</h3>
+                    <button type="button" id="btn-approve-all" class="ml-auto text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${SUGGEST_CLS} hover:bg-slate-800 transition">${proposed.length > 1 ? `全部通過（${proposed.length}）` : "通過"}</button>
+                  </div>
+                  <p class="text-[11px] text-slate-500 px-1 leading-relaxed">這些代號只有一種定義，整理的人註明是你已經決定要用的。看過沒問題就一次通過；有不對的，點定義進去修改，或先通過其他的。</p>
+                  ${proposed.map((n) => `
+                    <div data-proposed="${escapeHtml(n.id)}" class="rounded-2xl border border-slate-800 bg-slate-900/60 p-3 space-y-1">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-mono text-xs text-slate-100">${escapeHtml(n.term)}</span>
+                        <span class="text-[10px] text-slate-500">${escapeHtml(n.series || "")}</span>
+                        ${proposed.length > 1 ? `<button type="button" data-approve-term="${escapeHtml(n.id)}" class="ml-auto text-[11px] px-2 py-1 rounded-lg border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 transition">只通過這個</button>` : ""}
+                      </div>
+                      <button type="button" data-link-open="${escapeHtml(n.id)}" class="block w-full text-left text-xs text-slate-300 leading-relaxed">${escapeHtml(n.summary)}</button>
+                      ${n.suggest_note ? `<p class="text-[11px] leading-relaxed rounded-xl border px-3 py-2 ${SUGGEST_CLS}">${escapeHtml(n.suggest_note)}</p>` : ""}
+                    </div>`).join("")}
+                </div>`;
       const found = state.importDoc && state.importDoc.entries && state.importFiles.some((f) => f.sha === state.importDoc.sha) ? importPreview(state.importDoc, g).fresh.length : 0;
       return `
         <div id="dict-view" class="px-3 py-4 space-y-3">
@@ -6837,12 +6875,13 @@
               <span class="block font-semibold text-slate-100">有 ${found} 筆定義等著匯入</span>來自筆記 repo 的 ${escapeHtml(state.importDoc.path)}，按這裡先看內容。
             </button>` : ""}
           ${state.importDoc && state.importDoc.error ? `<p class="text-[11px] text-rose-300 px-1">${escapeHtml(state.importDoc.path)} 讀不進來：${escapeHtml(state.importDoc.error)}</p>` : ""}
+          ${byGroup && filter === "todo" && proposed.length ? proposedHtml : ""}
           ${groups.length && !q && !asTable ? dictOverview(groups, g) : ""}
           <input id="dict-search" type="search" value="${escapeHtml(state.dictQuery)}" placeholder="搜尋代號、系列、定義、適用範圍" class="${FIELD_CLS}" />
           ${all.length ? `
             <div class="flex flex-wrap gap-1.5">
               ${filterButton("table", "總表", dictTable(live, dictOutside(), g).reduce((sum, c) => sum + c.count, 0))}
-              ${groups.length ? filterButton("todo", "要處理", open.length) + filterButton("done", "已定案", done.length) : ""}
+              ${groups.length || proposed.length ? filterButton("todo", "要處理", open.length + proposed.length) + filterButton("done", "已定案", done.length) : ""}
               ${filterButton("all", "含停用", all.length)}
             </div>` : ""}
           <div id="dict-list" class="space-y-4">
@@ -6850,7 +6889,7 @@
             ${byGroup && filter === "todo" ? `
               ${section("意思互相衝突", open.filter((x) => !x.onlyNames))}
               ${section("只是同號，加個名稱就能分開", open.filter((x) => x.onlyNames), open.filter((x) => x.onlyNames).length > 1 ? `<button type="button" id="btn-name-all" class="ml-auto text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${SUGGEST_CLS} hover:bg-slate-800 transition">照建議的名稱一次分開</button>` : "")}
-              ${open.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有要處理的代號了。</p>`}` : ""}
+              ${open.length || proposed.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有要處理的代號了。</p>`}` : ""}
             ${byGroup && filter === "done" ? (done.length ? section("已定案", done) : `<p class="text-[11px] text-slate-500 px-1 py-4">還沒有定案的代號。</p>`) : ""}
             ${seriesNames.map((s) => `
               <section data-dict-series="${escapeHtml(s)}" class="space-y-1.5">
@@ -6944,6 +6983,8 @@
       on("#btn-import-terms", () => openImportModal(null));
       on("#btn-import-ready", () => openImportModal(state.importDoc));
       on("#btn-name-all", openNameAllModal);
+      on("#btn-approve-all", () => approveProposed(termsProposed(buildGraphIndex()).map((n) => n.id)));
+      on("[data-approve-term]", (el) => approveProposed([el.getAttribute("data-approve-term")]));
       on("[data-dict-filter]", (el) => { state.dictFilter = el.getAttribute("data-dict-filter"); state.dictQuery = ""; state.dictOpen = ""; render(); });
       on("[data-dict-category]", (el) => { state.dictFilter = "table"; state.dictCategory = el.getAttribute("data-dict-category"); state.dictRow = ""; render(); });
       on("[data-table-row]", (el) => {

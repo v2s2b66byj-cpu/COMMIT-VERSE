@@ -122,7 +122,8 @@ const quote = v => JSON.stringify(String(v ?? ''))
 const tagList = tags => `[${(tags || []).map(t => String(t).replace(/[\[\],"']/g, ' ').replace(/(^|\s)#+/g, '$1').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ')}]`
 const nodeMarkdown = n => ['---', `id: ${n.id}`, `kind: ${n.kind}`, 'parents:' + (n.parents.length ? '\n' + n.parents.map(p => `  - ${p}`).join('\n') : ' []'),
   `title: ${quote(n.title)}`, 'status: exploring', ...n.caseId ? [`case_id: ${quote(n.caseId)}`] : [],
-  ...n.term ? [`term: ${quote(n.term)}`, `series: ${quote(n.series)}`, `scope: ${quote(n.scope)}`] : [], `author: ${n.author}`, `summary: ${quote(n.summary)}`, `tags: ${tagList(n.tags)}`, '---', n.body].join('\n').trim() + '\n'
+  ...n.term ? [`term: ${quote(n.term)}`, `series: ${quote(n.series)}`, `scope: ${quote(n.scope)}`] : [],
+  ...n.term && n.proposed ? ['suggest: "keep"', ...n.proposedNote ? [`suggest_note: ${quote(n.proposedNote)}`] : []] : [], `author: ${n.author}`, `summary: ${quote(n.summary)}`, `tags: ${tagList(n.tags)}`, '---', n.body].join('\n').trim() + '\n'
 const logMarkdown = l => ['---', `id: ${l.id}`, `target_node_id: ${l.target}`, `type: ${l.type}`, `title: ${quote(l.title)}`,
   ...l.type === 'revision' && l.nodeTitle ? [`node_title: ${quote(l.nodeTitle)}`] : [], ...l.type === 'revision' ? [`summary: ${quote(l.summary)}`] : [],
   ...l.type === 'revision' && l.scope ? [`scope: ${quote(l.scope)}`] : [],
@@ -576,7 +577,9 @@ const TOOLS = [
     props: {id: str('英文代稱，會變成檔名，例如 lighting-bake-plan'), title: str('節點標題'), kind: {type: 'string', enum: ['topic', 'approach'], description: 'topic 子議題、approach 具體方案。沒有上層時一律是根專案'},
       parents: strList('上層節點的 id；空的代表根專案'), summary: str('一兩句話的摘要。辭典代號填現行定義，案件填爭議點'), body: str('核心思路、優缺點、關鍵步驟、待解問題'), author: AUTHOR, tags: strList('標籤'),
       case_id: str('立案時才填：案件編號，例如 CASE-012（先用 list_cases 看已有的編號）。新案件一律從待裁決開始'),
-      term: str('建立辭典代號時才填：代號本身，例如 L3。同一代號查到不同定義時各建一筆，不要自己決定哪個正確'), series: str('辭典代號所屬系列，例如 L'), scope: str('辭典代號的適用範圍')},
+      term: str('建立辭典代號時才填：代號本身，例如 L3。同一代號查到不同定義時各建一筆，不要自己決定哪個正確'), series: str('辭典代號所屬系列，例如 L'), scope: str('辭典代號的適用範圍'),
+      owner_decided: {type: 'boolean', description: '只用在辭典代號：擁有者已經決定要用這個定義（例如案件裁決後把定案的名稱收進辭典）時設為 true。這筆會列在辭典「要處理」頁的「建議設為現行」，擁有者可以一次全部通過，不用逐筆裁決。沒有經過擁有者決定的不要設'},
+      decided_where: str('owner_decided 為 true 時填：擁有者在哪裡決定的，例如「CASE-002 裁決」。會顯示在那一筆旁邊')},
     required: ['id', 'title', 'summary', 'body', 'author'],
     async run(db, a) {
       const author = authorArg(a.author), id = idArg(a.id, 'id'), parents = [...new Set((Array.isArray(a.parents) ? a.parents : []).map(p => existing(db, p, 'parents')))]
@@ -587,7 +590,8 @@ const TOOLS = [
       if (caseId && !CASE_ID_RE.test(caseId)) throw new Error('case_id 只能用英數字和 - _ .')
       if (caseId && db.cases.has(caseId.toLowerCase())) throw new Error(`案件編號 ${caseId} 已經用在節點 ${db.cases.get(caseId.toLowerCase())}`)
       await create(db, `nodes/${id}.md`, nodeMarkdown({id, kind, parents, title: need(a.title, 'title'), author, summary: need(a.summary, 'summary', 500), tags: tagsArg(a.tags), body: bodyOf(a.body),
-        caseId, term, series: term && a.series ? need(a.series, 'series', 40) : '', scope: term && a.scope ? need(a.scope, 'scope', 300) : ''}), author)
+        caseId, term, series: term && a.series ? need(a.series, 'series', 40) : '', scope: term && a.scope ? need(a.scope, 'scope', 300) : '',
+        proposed: !!term && a.owner_decided === true, proposedNote: term && a.owner_decided === true && a.decided_where ? need(a.decided_where, 'decided_where', 300) : ''}), author)
       const same = term ? db.terms.get(term.toLowerCase()) || [] : []
       return `已新增節點 ${id}（${caseId ? `案件 ${caseId}，待裁決` : term ? `辭典代號 ${term}，待裁決` : kind}）${parents.length ? '，掛在 ' + parents.join(', ') : '，是根專案'}。`
         + (same.length ? `注意：代號 ${term} 已經有其他定義（${same.join(', ')}），哪個算數由擁有者裁決。` : '')
@@ -778,6 +782,7 @@ author 一律填你自己的名字。狀態、等級、採用、釘選由擁有�
 案件（有 case_id 的節點）的現況只看擁有者在案件節點上的最新裁決，用 list_cases 或 get_node 查，不要在別處另外記狀態，也不要自己裁決。
 要讓節點或「單獨一筆紀錄」指向案件、其他筆記、新定義或別的知識庫，用 add_link；資料過時用 add_link 加 stale，原文不要改。「非最新資料」和「廢案」是兩回事。
 同一個代號查到不同定義時，各建一筆辭典節點並用 add_link 附上來源，不要自己決定哪個正確。
+擁有者已經決定採用的名稱要收進辭典時（例如案件裁決後），add_node 加上 owner_decided: true 和 decided_where，擁有者就能在辭典頁一次全部通過，不用逐筆裁決。
 筆記 repo 根目錄的 SKILL.md 若有「例行讀取排除清單」，清單上的根專案和它們底下的節點在例行讀取（瀏覽、整理、掃描、搜尋）時略過；list_nodes 和 search 預設已經略過。使用者明確指定要讀時才讀。清單只管讀取，不影響寫入：使用者要你在那裡新增時照常用 add_node、add_log，寫之前先用 list_nodes 指定那個根專案當 parent 看已有的節點，避免重複。這份清單由擁有者在網站上開關，不要修改。`
 
 // ---- MCP（stdio，一行一則 JSON-RPC） ----
