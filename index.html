@@ -2338,7 +2338,7 @@
     }
 
     // A node as a FieldDesk batch work order, ready to paste into FieldDesk's 批次工單 or to hand over in a link. Three kinds:
-    // "build" asks an agent to carry out what the node describes; "plan" asks it to read the node and split the work into FieldDesk job slips (任務單)
+    // "build" asks an agent to carry out what the node describes; "plan" asks it to read the node and split the work into FieldDesk job slips (shown here as 任務契約單; the order text below still says 任務單, the name FieldDesk itself uses for them)
     // for the owner to accept one by one; "repair" asks it to check the node text against its notes and fix the notes.
     // bodyLimit keeps a long node text out of a link: the agent reads the rest through the MCP server.
     // FieldDesk reads "標籤：" at the start of a line as a new field and a line of dashes as the next order, so such lines are defused.
@@ -5644,7 +5644,7 @@
     // and dispatches nothing until the owner says so. This page itself still talks to GitHub only.
     const ORDER_KINDS = [
       ["build", "開發工單", "請代理照節點的內容去做，做完在節點底下記一筆進度。"],
-      ["plan", "拆成任務單", "請代理讀節點與紀錄，拆成最多 3 張任務單，回到 FieldDesk 由你決定要不要派遣。這張只規劃，不動手。"],
+      ["plan", "拆成任務契約單", "請代理讀節點與紀錄，拆成最多 3 張任務契約單，回到 FieldDesk 由你決定要不要派遣。這張只規劃，不動手。"],
       ["repair", "修復矛盾", "請代理核對本文與底下的紀錄，能判斷的提交改版，判斷不了的列出來等你決定。"]
     ];
     const ORDER_BODY_LIMIT = 2000;
