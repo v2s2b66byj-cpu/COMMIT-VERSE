@@ -128,8 +128,16 @@
     .tk-select { background: rgb(2 6 23); border: 1px solid rgb(51 65 85); border-radius: .75rem; padding: .5rem .6rem; font-size: 12px; color: rgb(241 245 249); max-width: 45%; }
     .tk-select.w-full { max-width: none; }
     .tk-wrap { overflow: auto; max-height: 72vh; border: 1px solid rgb(30 41 59); border-radius: 1rem; background: rgb(2 6 23 / .55); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-    .tk-canvas { position: relative; }
-    .tk-canvas svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+    .tk-wrap { touch-action: pan-x pan-y; cursor: grab; }
+    .tk-wrap.tk-panning { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+    .tk-zoom { position: relative; overflow: hidden; }
+    .tk-canvas { position: relative; transform-origin: 0 0; }
+    .tk-canvas svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+    .tk-zoombar { display: flex; align-items: center; justify-content: flex-end; gap: .3rem; font-size: 10px; color: rgb(100 116 139); }
+    .tk-zoomhint { margin-right: auto; min-width: 0; }
+    .tk-zoombar button { min-width: 2rem; padding: .3rem .5rem; border-radius: .5rem; border: 1px solid rgb(51 65 85); background: rgb(15 23 42); color: rgb(226 232 240); font-size: 11px; line-height: 1.2; }
+    .tk-zoombar button:hover { border-color: rgb(100 116 139); }
+    .tk-zoompct { min-width: 3.2rem !important; font-variant-numeric: tabular-nums; }
     .tk-edge { fill: none; stroke-width: 1.6; }
     .tk-edge-open { stroke: #fb923c; }
     .tk-edge-met { stroke: #c9a352; opacity: .75; }
@@ -8230,6 +8238,159 @@
 
     // Columns are the longest chain of hard dependencies leading to a task, so everything in the first column can start
     // without waiting for anything on screen. Inside a column, tasks sit near the ones they are tied to.
+    // ---------------------------------------------------------------- zooming and moving around a map
+    // Every map (the automatic one and each named one) remembers its own zoom and scroll position while the page is open.
+    // Wheel and two-finger pinch zoom around the pointer; dragging empty space with the mouse moves the view
+    // (one finger already scrolls it). The canvas is scaled as a whole, so positions in the data never change.
+    const MAP_ZOOM_MIN = 0.2, MAP_ZOOM_MAX = 2;
+    const mapViews = {};
+    function mapViewOf(key) {
+      return mapViews[key] || (mapViews[key] = { z: 1, sl: 0, st: 0, w: 0, h: 0 });
+    }
+    const ZOOM_BAR = `
+        <div class="tk-zoombar">
+          <span class="tk-zoomhint">滾輪或兩指縮放，拖曳空白處移動</span>
+          <button type="button" data-zoom="out" aria-label="縮小">－</button>
+          <button type="button" data-zoom="reset" aria-label="回到原始大小" class="tk-zoompct">100%</button>
+          <button type="button" data-zoom="in" aria-label="放大">＋</button>
+          <button type="button" data-zoom="fit">全覽</button>
+        </div>`;
+    function bindMapZoom(wrap, key) {
+      if (!wrap) return;
+      const sizer = wrap.querySelector(".tk-zoom");
+      const canvas = wrap.querySelector(".tk-canvas");
+      if (!sizer || !canvas) return;
+      const view = mapViewOf(key);
+      const baseW = Number(canvas.getAttribute("data-w")) || canvas.offsetWidth;
+      const baseH = Number(canvas.getAttribute("data-h")) || canvas.offsetHeight;
+      const bar = wrap.parentNode.querySelector(".tk-zoombar");
+      // Untouched, the frame is only as tall as the map. Once the view has been zoomed it takes its full height and keeps it,
+      // so the frame does not change size under the pointer while zooming.
+      const frame = () => { wrap.style.height = view.z !== 1 || view.w || view.h ? "72vh" : ""; };
+      const paint = () => {
+        frame();
+        // zoomed out, the canvas still fills the frame, so there is room to move and to drop boxes;
+        // view.w / view.h is extra room that a zoom needed to keep its point under the pointer
+        const w = Math.max(baseW, Math.ceil(wrap.clientWidth / view.z), view.w), h = Math.max(baseH, Math.ceil(wrap.clientHeight / view.z), view.h);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        canvas.style.transform = view.z === 1 ? "" : `scale(${view.z})`;
+        sizer.style.width = `${Math.round(w * view.z)}px`;
+        sizer.style.height = `${Math.round(h * view.z)}px`;
+        if (bar) bar.querySelector(".tk-zoompct").textContent = `${Math.round(view.z * 100)}%`;
+      };
+      // keep the point of the map that was under (fromX, fromY) of the frame under (toX, toY) after the change
+      const zoomTo = (z, toX, toY, fromX = toX, fromY = toY) => {
+        const next = Math.min(MAP_ZOOM_MAX, Math.max(MAP_ZOOM_MIN, z));
+        const cx = (wrap.scrollLeft + fromX) / view.z, cy = (wrap.scrollTop + fromY) / view.z;
+        view.z = Math.abs(next - 1) < 0.02 ? 1 : next;
+        const sl = Math.max(0, cx * view.z - toX), st = Math.max(0, cy * view.z - toY);
+        view.w = view.w || 1; // from here on the frame keeps its full height
+        frame();
+        view.w = Math.ceil((sl + wrap.clientWidth) / view.z);
+        view.h = Math.ceil((st + wrap.clientHeight) / view.z);
+        paint();
+        wrap.scrollLeft = sl;
+        wrap.scrollTop = st;
+        view.sl = wrap.scrollLeft;
+        view.st = wrap.scrollTop;
+      };
+      paint();
+      wrap.scrollLeft = view.sl;
+      wrap.scrollTop = view.st;
+      wrap.addEventListener("scroll", () => { view.sl = wrap.scrollLeft; view.st = wrap.scrollTop; });
+      wrap.addEventListener("wheel", (ev) => {
+        ev.preventDefault();
+        // two fingers sliding on a trackpad (small steps, often sideways too) move the view; a mouse wheel zooms
+        if (!ev.ctrlKey && ev.deltaMode === 0 && (ev.deltaX !== 0 || Math.abs(ev.deltaY) < 40)) {
+          wrap.scrollLeft += ev.deltaX;
+          wrap.scrollTop += ev.deltaY;
+          return;
+        }
+        const r = wrap.getBoundingClientRect();
+        // a pinch on a trackpad arrives as a wheel with ctrl held and small steps
+        const step = ev.ctrlKey ? ev.deltaY * 0.01 : (ev.deltaMode === 1 ? ev.deltaY * 0.05 : ev.deltaY * 0.0015);
+        zoomTo(view.z * Math.exp(-step), ev.clientX - r.left, ev.clientY - r.top);
+      }, { passive: false });
+      // two fingers: pinch to zoom and move at the same time
+      let pinch = null;
+      const read = (ev) => {
+        const r = wrap.getBoundingClientRect(), a = ev.touches[0], b = ev.touches[1];
+        return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top };
+      };
+      wrap.addEventListener("touchstart", (ev) => {
+        if (ev.touches.length !== 2) return;
+        if (mapDragHold.cancel) mapDragHold.cancel(); // a box that the first finger had picked up goes back
+        pinch = { ...read(ev), z: view.z };
+        if (ev.cancelable) ev.preventDefault();
+      }, { passive: false });
+      wrap.addEventListener("touchmove", (ev) => {
+        if (!pinch || ev.touches.length !== 2) return;
+        if (ev.cancelable) ev.preventDefault(); // not cancelable once the browser has begun scrolling with these fingers
+        const now = read(ev);
+        zoomTo(pinch.z * (now.d / pinch.d), now.x, now.y, pinch.x, pinch.y);
+        pinch = { ...now, z: view.z };
+      }, { passive: false });
+      const lift = (ev) => { if (ev.touches.length < 2) pinch = null; };
+      wrap.addEventListener("touchend", lift);
+      wrap.addEventListener("touchcancel", lift);
+      // mouse: drag empty space to move the view
+      let pan = null;
+      wrap.addEventListener("pointerdown", (ev) => {
+        if (ev.pointerType !== "mouse" || ev.button !== 0 || ev.target.closest("button, [data-ed-hit], input, select")) return;
+        pan = { x: ev.clientX, y: ev.clientY, sl: wrap.scrollLeft, st: wrap.scrollTop, moved: false, pointer: ev.pointerId };
+      });
+      wrap.addEventListener("pointermove", (ev) => {
+        if (!pan || ev.pointerId !== pan.pointer) return;
+        const dx = ev.clientX - pan.x, dy = ev.clientY - pan.y;
+        if (!pan.moved && Math.hypot(dx, dy) < 5) return;
+        if (!pan.moved) {
+          pan.moved = true;
+          wrap.classList.add("tk-panning");
+          try { wrap.setPointerCapture(ev.pointerId); } catch { /* the move still works while the pointer stays inside */ }
+        }
+        wrap.scrollLeft = pan.sl - dx;
+        wrap.scrollTop = pan.st - dy;
+      });
+      const drop = (ev) => {
+        if (!pan || ev.pointerId !== pan.pointer) return;
+        if (pan.moved) mapDragHold.pannedAt = Date.now(); // the click that follows a move is not a click on the map
+        pan = null;
+        wrap.classList.remove("tk-panning");
+      };
+      wrap.addEventListener("pointerup", drop);
+      wrap.addEventListener("pointercancel", drop);
+      if (bar) bar.querySelectorAll("[data-zoom]").forEach((btn) => btn.addEventListener("click", () => {
+        const act = btn.getAttribute("data-zoom");
+        const mx = wrap.clientWidth / 2, my = wrap.clientHeight / 2;
+        if (act === "in") zoomTo(view.z * 1.25, mx, my);
+        else if (act === "out") zoomTo(view.z / 1.25, mx, my);
+        else if (act === "reset") {
+          // back to how the map first looked: original size, and a frame only as tall as the map
+          view.z = 1;
+          view.w = 0;
+          view.h = 0;
+          paint();
+          view.sl = wrap.scrollLeft;
+          view.st = wrap.scrollTop;
+        }
+        else {
+          // everything on the map inside the frame
+          let right = 0, bottom = 0;
+          canvas.querySelectorAll(".tk-node").forEach((n) => { right = Math.max(right, n.offsetLeft + n.offsetWidth); bottom = Math.max(bottom, n.offsetTop + n.offsetHeight); });
+          if (!right) return;
+          view.z = Math.min(1, Math.max(MAP_ZOOM_MIN, Math.min((wrap.clientWidth - 8) / (right + 24), (wrap.clientHeight - 8) / (bottom + 24))));
+          view.w = 0;
+          view.h = 0;
+          paint();
+          wrap.scrollLeft = 0;
+          wrap.scrollTop = 0;
+          view.sl = 0;
+          view.st = 0;
+        }
+      }));
+    }
+
     function layoutTaskMap(shown, a) {
       const W = 160, H = 58, GX = 60, GY = 16, PAD = 18, LEFT = 34;
       const set = new Set(shown);
@@ -8318,8 +8479,10 @@
       const drawn = L.lines.filter((ln) => ln.kind !== "soft" || state.taskSoftLines);
       const marker = (id, color) => `<marker id="${id}" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="${color}"/></marker>`;
       return `
+        ${ZOOM_BAR}
         <div class="tk-wrap" id="task-map">
-          <div class="tk-canvas" style="width:${L.width}px;height:${L.height}px">
+          <div class="tk-zoom">
+          <div class="tk-canvas" data-w="${L.width}" data-h="${L.height}" style="width:${L.width}px;height:${L.height}px">
             <svg width="${L.width}" height="${L.height}" viewBox="0 0 ${L.width} ${L.height}" aria-hidden="true">
               <defs>${marker("tk-arrow-open", "#fb923c")}${marker("tk-arrow-met", "#c9a352")}${marker("tk-arrow-soft", "#818cf8")}</defs>
               ${drawn.map((ln) => `<path class="tk-edge tk-edge-${ln.kind}" d="${path(ln)}" marker-end="url(#tk-arrow-${ln.kind})"/>`).join("")}
@@ -8337,6 +8500,7 @@
                   <span class="tk-s">${escapeHtml(sub)}${t.optional ? " · 可選" : ""}</span>
                 </button>`;
             }).join("")}
+          </div>
           </div>
         </div>
         <div class="tk-legend">
@@ -8356,7 +8520,7 @@
     // hard_deps / after / related of the task records, so a line drawn on one map is the same line on every other map,
     // and taking a task off a map does not delete the task.
     const MAP_W = 160, MAP_H = 58, MAP_GRID = 10;
-    const mapDragHold = { active: false, pending: false };
+    const mapDragHold = { active: false, pending: false, cancel: null, pannedAt: 0 };
     const MAP_KINDS = [["hard", "硬依賴", "hard_deps"], ["after", "排程偏好", "after"], ["related", "一般關聯", "related"]];
     const MAP_REL_KEYS = MAP_KINDS.map((k) => k[2]);
     function mapFromMeta(id, meta, body) {
@@ -8488,7 +8652,8 @@
     }
     // A free place for one more box, starting from the corner of what is on screen.
     function mapFreeSpot(e) {
-      const x0 = mapSnap((e.scroll[0] || 0) + 30), y0 = mapSnap((e.scroll[1] || 0) + 30);
+      const view = mapViewOf(e.id);
+      const x0 = mapSnap(view.sl / view.z + 30), y0 = mapSnap(view.st / view.z + 30);
       let x = x0, y = y0;
       const taken = () => Object.values(e.pos).some((p) => Math.abs(p.x - x) < MAP_W + 10 && Math.abs(p.y - y) < MAP_H + 10);
       for (let n = 0; taken() && n < 400; n++) {
@@ -8569,8 +8734,10 @@
             ${e.isNew ? "" : btn("delete-map", e.arm ? "再按一次：刪除這張地圖（任務不會被刪）" : "刪除這張地圖", "warn")}
           </form>` : ""}
         ${e.lost ? `<div class="tk-warn">這張地圖上有 ${e.lost} 個任務已經不存在，儲存時會從地圖移除。</div>` : ""}
+        ${ZOOM_BAR}
         <div class="tk-wrap" id="tk-ed-wrap">
-          <div class="tk-canvas" id="tk-ed-canvas" style="width:${width}px;height:${height}px">
+          <div class="tk-zoom">
+          <div class="tk-canvas" id="tk-ed-canvas" data-w="${width}" data-h="${height}" style="width:${width}px;height:${height}px">
             <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">
               <defs>${marker("tk-ed-arrow-open", "#fb923c")}${marker("tk-ed-arrow-met", "#c9a352")}${marker("tk-ed-arrow-soft", "#818cf8")}</defs>
               ${lines.map((ln) => {
@@ -8598,6 +8765,7 @@
             }).join("")}
             ${ids.length ? "" : `<p class="tk-ed-empty">這張地圖還是空的。用上面的「＋ 新任務」或「加入既有任務」開始。</p>`}
           </div>
+          </div>
         </div>
         <div class="tk-ed-panel tk-ed-selbar" id="tk-ed-selbar">${bar}</div>
         <div class="tk-legend">
@@ -8613,8 +8781,7 @@
       const e = state.mapEdit;
       if (!root || !e) { render(); return; }
       root.innerHTML = renderMapEditor();
-      const wrap = document.getElementById("tk-ed-wrap");
-      if (wrap) { wrap.scrollLeft = e.scroll[0]; wrap.scrollTop = e.scroll[1]; }
+      bindMapZoom(document.getElementById("tk-ed-wrap"), e.id);
       if (window.lucide) window.lucide.createIcons();
     }
     function mapSwitch(id) {
@@ -8816,8 +8983,7 @@
     function bindMapEditor() {
       const root = document.getElementById("tk-ed");
       if (!root || !state.mapEdit) return;
-      const wrap0 = document.getElementById("tk-ed-wrap");
-      if (wrap0) { wrap0.scrollLeft = state.mapEdit.scroll[0]; wrap0.scrollTop = state.mapEdit.scroll[1]; }
+      bindMapZoom(document.getElementById("tk-ed-wrap"), state.mapEdit.id);
       // The page can redraw by itself (new data arrived): what was being typed, and where the caret was, come back.
       if (state.mapEdit.focus) {
         const f = document.getElementById(state.mapEdit.focus);
@@ -8825,9 +8991,28 @@
       }
       root.addEventListener("input", (ev) => { if (state.mapEdit && ev.target.id) state.mapEdit.typed[ev.target.id] = ev.target.value; });
       let drag = null;
+      // where the pointer is on the map itself, whatever the zoom
+      const zoom = () => mapViewOf(state.mapEdit.id).z;
       const at = (ev) => {
         const r = document.getElementById("tk-ed-canvas").getBoundingClientRect();
-        return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+        return { x: (ev.clientX - r.left) / zoom(), y: (ev.clientY - r.top) / zoom() };
+      };
+      mapDragHold.cancel = () => {
+        const e = state.mapEdit;
+        if (!drag || !e) return;
+        const d = drag;
+        drag = null;
+        mapDragHold.active = false;
+        try { root.releasePointerCapture(d.pointer); } catch { /* nothing was captured */ }
+        // put it back without redrawing: the fingers are still on these elements, and a pinch is about to use them
+        if (!d.link) {
+          e.pos[d.id] = { x: d.ox, y: d.oy };
+          d.el.style.left = `${d.ox}px`;
+          d.el.style.top = `${d.oy}px`;
+          redrawEdges();
+        }
+        const temp = document.getElementById("tk-ed-temp");
+        if (temp) temp.style.display = "none";
       };
       const redrawEdges = () => {
         const e = state.mapEdit;
@@ -8836,13 +9021,10 @@
           if (e.pos[from] && e.pos[to]) el.setAttribute("d", mapEdgePath(e.pos[from], e.pos[to]));
         });
       };
-      root.addEventListener("scroll", (ev) => {
-        if (state.mapEdit && ev.target.id === "tk-ed-wrap") state.mapEdit.scroll = [ev.target.scrollLeft, ev.target.scrollTop];
-      }, true);
       root.addEventListener("pointerdown", (ev) => {
         const e = state.mapEdit;
         const node = ev.target.closest ? ev.target.closest("[data-ed-node]") : null;
-        if (!e || !node || ev.button > 0 || state.taskBusy) return;
+        if (!e || !node || ev.button > 0 || state.taskBusy || drag) return;
         const id = node.getAttribute("data-ed-node");
         if (!e.pos[id]) return;
         drag = { link: !!ev.target.closest("[data-ed-handle]"), id, sx: ev.clientX, sy: ev.clientY, ox: e.pos[id].x, oy: e.pos[id].y, moved: false, el: node, pointer: ev.pointerId };
@@ -8862,7 +9044,7 @@
           if (temp) { temp.style.display = ""; temp.setAttribute("d", `M${p.x + MAP_W} ${p.y + MAP_H / 2} L${q.x} ${q.y}`); }
           return;
         }
-        e.pos[drag.id] = { x: Math.max(0, drag.ox + dx), y: Math.max(0, drag.oy + dy) };
+        e.pos[drag.id] = { x: Math.max(0, drag.ox + dx / zoom()), y: Math.max(0, drag.oy + dy / zoom()) };
         drag.el.style.left = `${e.pos[drag.id].x}px`;
         drag.el.style.top = `${e.pos[drag.id].y}px`;
         redrawEdges();
@@ -8929,6 +9111,7 @@
         }
         const node = t.closest("[data-ed-node]");
         if (node) { if (ev.detail === 0) mapTapNode(node.getAttribute("data-ed-node")); return; } // keyboard; a pointer tap was handled on release
+        if (Date.now() - (mapDragHold.pannedAt || 0) < 350) return; // that was the end of moving the view, not a click on the map
         if (t.closest("#tk-ed-canvas") && (e.sel || e.linkFrom)) { e.sel = null; e.linkFrom = ""; drawMapEditor(); }
       });
       root.addEventListener("submit", (ev) => {
@@ -9400,6 +9583,7 @@
         document.getElementById("task-map-new-cancel").addEventListener("click", () => { state.mapNewOpen = false; render(); });
       }
       bindMapEditor();
+      bindMapZoom(document.getElementById("task-map"), "@auto");
       const soft = document.getElementById("task-soft");
       if (soft) soft.addEventListener("change", () => { state.taskSoftLines = soft.checked; render(); });
       const unfocus = document.getElementById("btn-task-unfocus");
