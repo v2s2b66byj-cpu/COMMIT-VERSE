@@ -92,7 +92,7 @@
     .tk-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
     /* Task records and the task map. */
     .tk-chip { flex-shrink: 0; font-size: 10px; line-height: 1.4; font-weight: 600; padding: 1px 6px; border-radius: 6px; border: 1px solid rgb(51 65 85); color: rgb(148 163 184); white-space: nowrap; }
-    /* One colour per task status. Rows and map nodes show it on the border only; text stays plain. Finished work is gold, not grey. */
+    /* One colour per task status. Rows and map nodes show it on the border only and keep plain text, except finished work, which is a full gold card. */
     .tk-st-done, .tk-chip-done { --tk: #e3b65b; --tk-bg: #2a2219; --tk-line: rgb(227 182 91 / .5); }
     .tk-st-doing, .tk-chip-doing { --tk: #38bdf8; --tk-bg: #111d2f; --tk-line: rgb(56 189 248 / .5); }
     .tk-st-ready, .tk-chip-ready { --tk: #34d399; --tk-bg: #10211d; --tk-line: rgb(52 211 153 / .5); }
@@ -109,7 +109,12 @@
     .tk-st-cancelled .tk-row-title { color: rgb(148 163 184); font-weight: 500; }
     .tk-ico { flex-shrink: 0; width: 20px; height: 20px; color: var(--tk, rgb(148 163 184)); }
     .tk-st-done .tk-ico circle { fill: var(--tk); }
-    .tk-st-done .tk-ico path { stroke: rgb(15 23 42); stroke-width: 2.6; }
+    .tk-st-done .tk-ico path { stroke: var(--tk-bg); stroke-width: 2.6; }
+    .tk-row.tk-st-done, .tk-node.tk-st-done { background: var(--tk-bg); }
+    .tk-st-done .tk-row-title, .tk-st-done .tk-t { color: var(--tk); }
+    .tk-st-done .tk-row-sub, .tk-st-done .tk-s { color: var(--tk); opacity: .85; }
+    .tk-st-done .tk-tag { color: inherit; border-color: currentColor; opacity: .75; }
+    .tk-closed-done > summary { color: #e3b65b; font-weight: 600; }
     .tk-st-doing .tk-ico { animation: tk-spin 3.2s linear infinite; }
     @keyframes tk-spin { to { transform: rotate(360deg); } }
     .tk-h { font-size: 11px; font-weight: 600; color: rgb(148 163 184); padding: 0 .25rem; margin-bottom: .35rem; }
@@ -8346,7 +8351,7 @@
               ${shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有符合的任務。</p>`}
             </section>
             ${plain && finished.length ? `
-              <details class="tk-closed" id="task-closed" open>
+              <details class="tk-closed tk-closed-done" id="task-closed" open>
                 <summary>已完成 ${finished.length} 項</summary>
                 <div class="space-y-1.5 mt-1.5">${finished.map((id) => renderTaskRow(a, id, 0)).join("")}</div>
               </details>` : ""}
