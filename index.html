@@ -9144,6 +9144,12 @@
       if (state.mapEdit && state.mapEdit.dirty) { ev.preventDefault(); ev.returnValue = ""; }
     });
 
+    // Beside a map's name in the list: whether the work on it has been paused (and so hidden from the list and the automatic map).
+    function mapHiddenNote(m, a) {
+      const open = m.items.map((it) => a.info.get(it.task)).filter((i) => i && i.status !== "done" && i.status !== "cancelled");
+      const paused = open.filter((i) => i.status === "paused").length;
+      return !paused ? "" : paused === open.length ? "（隱藏）" : `（部分隱藏 ${paused}/${open.length}）`;
+    }
     function renderTasksView(g) {
       const tasks = getTasks();
       // Which map is open: the automatic one of every task, or a named one that can be arranged by hand.
@@ -9205,7 +9211,7 @@
             <div class="flex items-center gap-2" id="task-map-row">
               <select id="task-map-pick" class="tk-select w-full" style="min-width:0" aria-label="選擇任務地圖">
                 <option value="" ${named ? "" : "selected"}>自動排列：全部任務（唯讀）</option>
-                ${maps.map((m) => `<option value="${escapeHtml(m.id)}" ${named && named.id === m.id ? "selected" : ""}>${escapeHtml(m.title)}</option>`).join("")}
+                ${maps.map((m) => `<option value="${escapeHtml(m.id)}" ${named && named.id === m.id ? "selected" : ""}>${escapeHtml(m.title)}${mapHiddenNote(m, a)}</option>`).join("")}
                 ${named && named.isNew ? `<option value="${escapeHtml(named.id)}" selected>${escapeHtml(named.title)}（還沒儲存）</option>` : ""}
                 <option value="+">＋ 新地圖…</option>
               </select>
