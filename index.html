@@ -92,7 +92,7 @@
     .tk-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
     /* Task records and the task map. */
     .tk-chip { flex-shrink: 0; font-size: 10px; line-height: 1.4; font-weight: 600; padding: 1px 6px; border-radius: 6px; border: 1px solid rgb(51 65 85); color: rgb(148 163 184); white-space: nowrap; }
-    /* One colour per task status, used by rows, chips and the map alike. Finished work is gold, not grey. */
+    /* One colour per task status. Rows and map nodes show it on the border only; text stays plain. Finished work is gold, not grey. */
     .tk-st-done, .tk-chip-done { --tk: #e3b65b; --tk-bg: #2a2219; --tk-line: rgb(227 182 91 / .5); }
     .tk-st-doing, .tk-chip-doing { --tk: #38bdf8; --tk-bg: #111d2f; --tk-line: rgb(56 189 248 / .5); }
     .tk-st-ready, .tk-chip-ready { --tk: #34d399; --tk-bg: #10211d; --tk-line: rgb(52 211 153 / .5); }
@@ -100,16 +100,16 @@
     .tk-st-cancelled, .tk-chip-cancelled { --tk: #6b7686; --tk-bg: #161b27; --tk-line: rgb(75 85 99 / .7); }
     .tk-chip-ready, .tk-chip-doing, .tk-chip-blocked, .tk-chip-done, .tk-chip-cancelled { color: var(--tk); border-color: var(--tk-line); background: var(--tk-bg); }
     .tk-tag { margin-left: .4rem; font-size: 10px; font-weight: 500; padding: 0 5px; border-radius: 5px; border: 1px dashed rgb(71 85 105); color: rgb(148 163 184); white-space: nowrap; }
-    .tk-row { width: 100%; display: flex; align-items: center; gap: .6rem; text-align: left; padding: .65rem .8rem .65rem .7rem; border-radius: 1rem; border: 1px solid var(--tk-line, rgb(30 41 59)); border-left: 4px solid var(--tk, rgb(51 65 85)); background: var(--tk-bg, rgb(15 23 42 / .6)); transition: border-color .15s; }
+    .tk-row { width: 100%; display: flex; align-items: center; gap: .6rem; text-align: left; padding: .65rem .8rem .65rem .7rem; border-radius: 1rem; border: 1px solid var(--tk-line, rgb(30 41 59)); border-left: 4px solid var(--tk, rgb(51 65 85)); background: rgb(15 23 42 / .6); transition: border-color .15s; }
     .tk-row:hover { border-top-color: var(--tk, rgb(71 85 105)); border-right-color: var(--tk, rgb(71 85 105)); border-bottom-color: var(--tk, rgb(71 85 105)); }
-    .tk-row-n { flex-shrink: 0; width: 1.1rem; font-size: 10px; color: var(--tk, rgb(100 116 139)); opacity: .7; text-align: right; font-variant-numeric: tabular-nums; }
+    .tk-row-n { flex-shrink: 0; width: 1.1rem; font-size: 10px; color: rgb(100 116 139); text-align: right; font-variant-numeric: tabular-nums; }
     .tk-row-main { min-width: 0; flex: 1; display: block; }
-    .tk-row-title { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--tk, rgb(241 245 249)); overflow-wrap: anywhere; }
-    .tk-row-sub { display: block; margin-top: 2px; font-size: 11px; line-height: 1.4; color: var(--tk, rgb(148 163 184)); opacity: .85; overflow-wrap: anywhere; }
-    .tk-row .tk-tag { color: inherit; border-color: currentColor; opacity: .75; }
+    .tk-row-title { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; color: rgb(241 245 249); overflow-wrap: anywhere; }
+    .tk-row-sub { display: block; margin-top: 2px; font-size: 11px; line-height: 1.4; color: rgb(148 163 184); overflow-wrap: anywhere; }
+    .tk-st-cancelled .tk-row-title { color: rgb(148 163 184); font-weight: 500; }
     .tk-ico { flex-shrink: 0; width: 20px; height: 20px; color: var(--tk, rgb(148 163 184)); }
     .tk-st-done .tk-ico circle { fill: var(--tk); }
-    .tk-st-done .tk-ico path { stroke: var(--tk-bg); stroke-width: 2.6; }
+    .tk-st-done .tk-ico path { stroke: rgb(15 23 42); stroke-width: 2.6; }
     .tk-st-doing .tk-ico { animation: tk-spin 3.2s linear infinite; }
     @keyframes tk-spin { to { transform: rotate(360deg); } }
     .tk-h { font-size: 11px; font-weight: 600; color: rgb(148 163 184); padding: 0 .25rem; margin-bottom: .35rem; }
@@ -120,7 +120,6 @@
     .tk-warn { font-size: 11px; line-height: 1.5; color: #fde68a; border: 1px solid rgb(251 191 36 / .4); background: rgb(245 158 11 / .08); border-radius: .75rem; padding: .5rem .7rem; overflow-wrap: anywhere; }
     .tk-focusbar { display: flex; align-items: center; gap: .5rem; font-size: 11px; color: rgb(199 210 254); border: 1px solid rgb(129 140 248 / .4); background: rgb(99 102 241 / .1); border-radius: .75rem; padding: .4rem .7rem; }
     .tk-closed > summary { cursor: pointer; font-size: 11px; color: rgb(148 163 184); padding: .25rem; }
-    .tk-closed-done > summary { color: #e3b65b; font-weight: 600; }
     .tk-select { background: rgb(2 6 23); border: 1px solid rgb(51 65 85); border-radius: .75rem; padding: .5rem .6rem; font-size: 12px; color: rgb(241 245 249); max-width: 45%; }
     .tk-select.w-full { max-width: none; }
     .tk-wrap { overflow: auto; max-height: 72vh; border: 1px solid rgb(30 41 59); border-radius: 1rem; background: rgb(2 6 23 / .55); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
@@ -130,11 +129,12 @@
     .tk-edge-open { stroke: #fb923c; }
     .tk-edge-met { stroke: #c9a352; opacity: .75; }
     .tk-edge-soft { stroke: #818cf8; stroke-dasharray: 5 4; stroke-width: 1.3; opacity: .8; }
-    .tk-node { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 8px 6px 9px; text-align: left; border-radius: .75rem; border: 1px solid var(--tk-line, rgb(51 65 85)); border-left: 4px solid var(--tk, rgb(51 65 85)); background: var(--tk-bg, rgb(15 23 42)); transition: border-color .15s; }
+    .tk-node { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 8px 6px 9px; text-align: left; border-radius: .75rem; border: 1px solid var(--tk-line, rgb(51 65 85)); border-left: 4px solid var(--tk, rgb(51 65 85)); background: rgb(15 23 42); transition: border-color .15s; }
     .tk-node:hover { border-top-color: var(--tk, rgb(148 163 184)); border-right-color: var(--tk, rgb(148 163 184)); border-bottom-color: var(--tk, rgb(148 163 184)); }
-    .tk-t { font-size: 12px; line-height: 1.25; font-weight: 600; color: var(--tk, rgb(241 245 249)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-    .tk-s { font-size: 10px; line-height: 1.2; color: var(--tk, rgb(148 163 184)); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tk-t { font-size: 12px; line-height: 1.25; font-weight: 600; color: rgb(241 245 249); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .tk-s { font-size: 10px; line-height: 1.2; color: rgb(148 163 184); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tk-node.tk-cancelled { opacity: .7; }
+    .tk-cancelled .tk-t { color: rgb(148 163 184); font-weight: 500; }
     .tk-optional { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; }
     .tk-focus { box-shadow: 0 0 0 2px rgb(129 140 248); }
     .tk-legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: 10px; color: rgb(148 163 184); padding: 0 .25rem; }
@@ -8346,7 +8346,7 @@
               ${shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有符合的任務。</p>`}
             </section>
             ${plain && finished.length ? `
-              <details class="tk-closed tk-closed-done" id="task-closed" open>
+              <details class="tk-closed" id="task-closed" open>
                 <summary>已完成 ${finished.length} 項</summary>
                 <div class="space-y-1.5 mt-1.5">${finished.map((id) => renderTaskRow(a, id, 0)).join("")}</div>
               </details>` : ""}
