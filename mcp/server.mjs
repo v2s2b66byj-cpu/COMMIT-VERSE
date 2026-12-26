@@ -705,7 +705,7 @@ const TOOLS = [
         '', `## 目標${mark('goal')}`, t.goal || '（未填）', '', `## 交付物${mark('deliverable')}`, t.deliverable || '（未填）', '', `## 驗收條件${mark('acceptance')}`, t.acceptance || '（未填）',
         '', '## 做法與備註', t.body || '（空白）', ...t.extra.length ? ['', '## 其他欄位', ...t.extra.map(([k, v]) => `${k}：${v}`)] : []].filter((x, n, arr) => x !== '' || (arr[n + 1] || '').startsWith('#')).join('\n')
     }},
-  {name: 'list_maps', read: true, description: '列出擁有者在網站上排的命名任務地圖。一張地圖只是「挑出一些任務、排好位置」的檢視；任務之間的連線存在任務紀錄裡，不在地圖裡。地圖由擁有者在網站上排，這裡只能讀。',
+  {name: 'list_maps', read: true, description: '列出擁有者在網站上排的命名任務地圖。一張地圖只是「挑出一些任務、排好位置」的檢視；任務之間的連線存在任務紀錄裡，不在地圖裡。既有的地圖由擁有者在網站上排；這裡只能讀，擁有者要求新建地圖時要直接寫檔（規則見筆記 repo 的 README）。',
     props: {}, required: [],
     async run(db) {
       if (!db.maps.size) return '還沒有命名的任務地圖。全部任務的現況請用 list_tasks。'
