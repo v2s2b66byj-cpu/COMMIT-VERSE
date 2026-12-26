@@ -9001,12 +9001,13 @@
           </div>
           ${state.taskView === "map" ? `
             <div class="flex items-center gap-2" id="task-map-row">
-              <select id="task-map-pick" class="tk-select w-full" aria-label="選擇任務地圖">
+              <select id="task-map-pick" class="tk-select w-full" style="min-width:0" aria-label="選擇任務地圖">
                 <option value="" ${named ? "" : "selected"}>自動排列：全部任務（唯讀）</option>
                 ${maps.map((m) => `<option value="${escapeHtml(m.id)}" ${named && named.id === m.id ? "selected" : ""}>${escapeHtml(m.title)}</option>`).join("")}
                 ${named && named.isNew ? `<option value="${escapeHtml(named.id)}" selected>${escapeHtml(named.title)}（還沒儲存）</option>` : ""}
                 <option value="+">＋ 新地圖…</option>
               </select>
+              <button type="button" id="task-map-add" class="tk-ed-btn go" style="flex-shrink:0;white-space:nowrap">＋ 新地圖</button>
             </div>
             ${state.mapNewOpen ? `
               <form class="tk-ed-panel" id="task-map-new">
@@ -9367,15 +9368,22 @@
       const scope = document.getElementById("task-scope");
       if (scope) scope.addEventListener("change", () => { state.taskScope = scope.value; render(); });
       const pick = document.getElementById("task-map-pick");
-      if (pick) pick.addEventListener("change", () => {
-        if (pick.value === "+") {
-          if (state.mapEdit && (state.mapEdit.dirty || state.mapEdit.isNew)) showToast("這張地圖有還沒儲存的修改，請先儲存或捨棄");
-          else state.mapNewOpen = true;
-        } else mapSwitch(pick.value);
+      const askNewMap = () => {
+        if (state.mapEdit && (state.mapEdit.dirty || state.mapEdit.isNew)) showToast("這張地圖有還沒儲存的修改，請先儲存或捨棄");
+        else state.mapNewOpen = true;
+      };
+      const afterPick = () => {
         render();
         const f = document.getElementById("task-map-new-title");
         if (f) f.focus();
+      };
+      if (pick) pick.addEventListener("change", () => {
+        if (pick.value === "+") askNewMap();
+        else mapSwitch(pick.value);
+        afterPick();
       });
+      const mapAdd = document.getElementById("task-map-add");
+      if (mapAdd) mapAdd.addEventListener("click", () => { askNewMap(); afterPick(); });
       const mapNew = document.getElementById("task-map-new");
       if (mapNew) {
         mapNew.addEventListener("submit", (ev) => {
