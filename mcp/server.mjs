@@ -324,8 +324,8 @@ async function load() {
   let tree
   try { tree = await gh(cfg, `/git/trees/${encodeURIComponent(cfg.branch)}?recursive=1`) }
   catch (e) { if (e.status !== 404 && e.status !== 409) throw e; tree = {tree: []} }
-  const files = tree.tree.filter(f => f.type === 'blob' && /^(nodes|logs|tasks)\/[^/]+\.md$/.test(f.path))
-  const nodes = new Map(), logs = new Map(), tasks = new Map(), skipped = []
+  const files = tree.tree.filter(f => f.type === 'blob' && /^(nodes|logs|tasks|maps)\/[^/]+\.md$/.test(f.path))
+  const nodes = new Map(), logs = new Map(), tasks = new Map(), maps = new Map(), skipped = []
   let next = 0
   await Promise.all(Array.from({length: 8}, async () => {
     while (next < files.length) {
@@ -336,6 +336,18 @@ async function load() {
           const {meta, body} = parseFile(raw), id = String(meta.id || f.path.split('/').pop().replace(/\.md$/, '')).trim()
           if (!ID_RE.test(id)) throw new Error('id 不合規則')
           if (!tasks.has(id)) tasks.set(id, {...taskFromMeta(id, meta, body), path: f.path, raw})
+          continue
+        }
+        if (f.path.startsWith('maps/')) {
+          // 命名的任務地圖：只記「哪些任務在這張圖上、各自放在哪裡」。連線不在這裡，在任務紀錄的 hard_deps／after／related。
+          const {meta, body} = parseFile(raw), id = String(meta.id || f.path.split('/').pop().replace(/\.md$/, '')).trim()
+          if (!ID_RE.test(id)) throw new Error('id 不合規則')
+          const items = [], seen = new Set()
+          for (const line of String(body || '').split('\n')) {
+            const m = /^\s*(\S+)\s+(-?\d+)\s+(-?\d+)\s*$/.exec(line)
+            if (m && ID_RE.test(m[1]) && !seen.has(m[1])) { seen.add(m[1]); items.push({task: m[1], x: Number(m[2]), y: Number(m[3])}) }
+          }
+          if (!maps.has(id)) maps.set(id, {id, title: String(meta.title || id), items, updated_by: String(meta.updated_by || ''), updated_at: String(meta.updated_at || ''), path: f.path})
           continue
         }
         const item = readItem(f.path, raw)
@@ -382,7 +394,7 @@ async function load() {
     while (stack.length) { const x = nodes.get(stack.pop()); if (!x || seen.has(x.id)) continue; seen.add(x.id); if (x.parents.length) stack.push(...x.parents); else roots.add(x.id) }
     if (roots.size && [...roots].every(r => quietRoots.includes(r))) quiet.add(n.id)
   }
-  const db = {cfg, nodes, logs, tasks, superseded, skipped, cases, terms, quietRoots, quiet, paths: new Set(tree.tree.map(f => f.path.toLowerCase()))}
+  const db = {cfg, nodes, logs, tasks, maps, superseded, skipped, cases, terms, quietRoots, quiet, paths: new Set(tree.tree.map(f => f.path.toLowerCase()))}
   // 關聯的來源是節點或單一筆紀錄；沒有寫 from（或 from 不存在）就算在它掛的節點上。
   db.links = ordered('link').map(l => {
     const from = l.from && (nodes.has(l.from) || isNote(logs.get(l.from))) ? l.from : l.target
@@ -693,6 +705,33 @@ const TOOLS = [
         '', `## 目標${mark('goal')}`, t.goal || '（未填）', '', `## 交付物${mark('deliverable')}`, t.deliverable || '（未填）', '', `## 驗收條件${mark('acceptance')}`, t.acceptance || '（未填）',
         '', '## 做法與備註', t.body || '（空白）', ...t.extra.length ? ['', '## 其他欄位', ...t.extra.map(([k, v]) => `${k}：${v}`)] : []].filter((x, n, arr) => x !== '' || (arr[n + 1] || '').startsWith('#')).join('\n')
     }},
+  {name: 'list_maps', read: true, description: '列出擁有者在網站上排的命名任務地圖。一張地圖只是「挑出一些任務、排好位置」的檢視；任務之間的連線存在任務紀錄裡，不在地圖裡。地圖由擁有者在網站上排，這裡只能讀。',
+    props: {}, required: [],
+    async run(db) {
+      if (!db.maps.size) return '還沒有命名的任務地圖。全部任務的現況請用 list_tasks。'
+      return [...db.maps.values()].sort((a, b) => a.id < b.id ? -1 : 1).map(m => `${m.id} | ${m.title} | ${m.items.length} 個任務${m.updated_at ? ` | 最後更新：${m.updated_by} ${m.updated_at}` : ''}`).join('\n')
+    }},
+  {name: 'get_map', read: true, description: '讀一張命名任務地圖：上面有哪些任務、各自的現況，以及這些任務之間的硬依賴、排程偏好和一般關聯。要改連線請用 update_task 改任務紀錄，改完所有地圖都會跟著變；地圖上的位置只能由擁有者在網站上調整。',
+    props: {id: str('地圖 id，用 list_maps 查')}, required: ['id'],
+    async run(db, a) {
+      const id = String(a.id || '').trim(), m = db.maps.get(id) || [...db.maps.values()].find(x => x.id.toLowerCase() === id.toLowerCase())
+      if (!m) throw new Error(`找不到任務地圖 ${id}。用 list_maps 看有哪些`)
+      const an = analyzeTasks([...db.tasks.values()]), on = m.items.filter(it => an.byId.has(it.task)), set = new Set(on.map(it => it.task))
+      const gone = m.items.filter(it => !an.byId.has(it.task)).map(it => it.task)
+      const lines = []
+      for (const it of on) {
+        const t = an.byId.get(it.task), seen = new Set()
+        for (const [key, word] of [['hard_deps', '要等'], ['after', '建議排在…之後'], ['related', '參考']]) for (const d of t[key] || []) {
+          if (d === t.id || !set.has(d) || seen.has(d)) continue
+          seen.add(d)
+          lines.push(key === 'hard_deps' ? `${t.id} 要等 ${d}（硬依賴${an.byId.get(d).state === 'done' ? '，已完成' : ''}）` : key === 'after' ? `${t.id} 建議排在 ${d} 之後（排程偏好）` : `${t.id} 參考 ${d}（一般關聯）`)
+        }
+      }
+      return [`# ${m.title}（${m.id}）`, m.updated_at ? `最後更新：${m.updated_by} ${m.updated_at}` : '', `地圖上有 ${on.length} 個任務：`,
+        ...on.map(it => `${taskLine(an, it.task)} | 位置 ${it.x},${it.y}`),
+        lines.length ? '\n這些任務之間的連線：' : '\n這些任務之間沒有連線。', ...lines,
+        gone.length ? `\n地圖上還列著已經不存在的任務：${gone.join('、')}` : ''].filter(Boolean).join('\n')
+    }},
   {name: 'add_task', description: '建立一筆任務紀錄（tasks/<id>.md）。任務紀錄只放現況；討論、證據、決定仍用 add_log 寫在筆記節點底下。先用 list_tasks 確認沒有重複。新任務從待辦或進行中開始，不能直接建立成完成。',
     props: {id: str('英文代稱，會變成檔名，之後不能改。任務對應某個筆記節點時，建議用同一個 id'), ...TASK_FIELDS, state: {type: 'string', enum: ['todo', 'doing'], description: 'todo 待辦（預設）、doing 進行中'}, author: AUTHOR},
     required: ['id', 'title', 'author'],
@@ -781,7 +820,7 @@ const TOOLS = [
 ]
 const INSTRUCTIONS = `這是使用者的私人筆記（COMMIT-VERSE）。樹狀結構：根專案 > 子議題 > 方案，每個節點底下可掛紀錄。
 寫入前先用 list_nodes 或 search 找到要掛的節點，不要建立重複的節點。節點和紀錄只能新增：補充內容用 add_log，更新節點本文用 revise_node。
-任務紀錄（list_tasks、get_task、add_task、update_task）是唯一可以直接修改的資料：它只放一件工作的現況（狀態、硬依賴、排程偏好、目標、交付物、驗收條件）。開工前先用 list_tasks 看哪些可以開始、哪些被擋住。發現更好的做法可以直接改依賴與做法；但不可改變擁有者確認過的目標原意，不可降低交付或驗收標準，也不可為了能標完成而改小任務。改了目標、交付物、驗收條件或取消任務要寫 change_note，標為完成要附證據。原因、討論、證據仍寫成紀錄，不要塞進任務紀錄。
+任務紀錄（list_tasks、get_task、add_task、update_task）是唯一可以直接修改的資料：它只放一件工作的現況（狀態、硬依賴、排程偏好、目標、交付物、驗收條件）。開工前先用 list_tasks 看哪些可以開始、哪些被擋住。擁有者在網站上排的命名任務地圖用 list_maps、get_map 讀；地圖只是檢視，連線在任務紀錄裡。發現更好的做法可以直接改依賴與做法；但不可改變擁有者確認過的目標原意，不可降低交付或驗收標準，也不可為了能標完成而改小任務。改了目標、交付物、驗收條件或取消任務要寫 change_note，標為完成要附證據。原因、討論、證據仍寫成紀錄，不要塞進任務紀錄。
 author 一律填你自己的名字。狀態、等級、採用、釘選由擁有者自己設定；有建議就在回覆裡說明，不要寫進筆記。
 案件（有 case_id 的節點）的現況只看擁有者在案件節點上的最新裁決，用 list_cases 或 get_node 查，不要在別處另外記狀態，也不要自己裁決。
 要讓節點或「單獨一筆紀錄」指向案件、其他筆記、新定義或別的知識庫，用 add_link；資料過時用 add_link 加 stale，原文不要改。「非最新資料」和「廢案」是兩回事。
@@ -793,7 +832,7 @@ author 一律填你自己的名字。狀態、等級、採用、釘選由擁有�
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 async function handle(m) {
   if (m.method === 'initialize') return {protocolVersion: VERSIONS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONS[1],
-    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.4.0'}, instructions: INSTRUCTIONS}
+    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.5.0'}, instructions: INSTRUCTIONS}
   if (m.method === 'ping') return {}
   if (m.method === 'tools/list') return {tools: TOOLS.map(t => ({name: t.name, description: t.description, annotations: {readOnlyHint: !!t.read},
     inputSchema: {type: 'object', properties: t.props, required: t.required || []}}))}

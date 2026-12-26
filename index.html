@@ -142,6 +142,31 @@
     .tk-cancelled .tk-t { color: rgb(148 163 184); font-weight: 500; }
     .tk-optional { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; }
     .tk-focus { box-shadow: 0 0 0 2px rgb(129 140 248); }
+    .tk-ed-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: 11px; color: rgb(148 163 184); }
+    .tk-ed-spacer { flex: 1 1 0; }
+    .tk-ed-title { font-size: 13px; font-weight: 600; color: rgb(241 245 249); min-width: 0; overflow-wrap: anywhere; }
+    .tk-ed-dirty { color: #fbbf24; }
+    .tk-ed-strong { color: rgb(226 232 240); min-width: 0; overflow-wrap: anywhere; }
+    .tk-ed-btn { display: inline-flex; align-items: center; gap: .25rem; padding: .4rem .65rem; border-radius: .6rem; border: 1px solid rgb(51 65 85); background: rgb(15 23 42); color: rgb(226 232 240); font-size: 11px; line-height: 1.2; }
+    .tk-ed-btn:hover { border-color: rgb(100 116 139); }
+    .tk-ed-btn.on { background: rgb(79 70 229); border-color: rgb(99 102 241); color: #fff; }
+    .tk-ed-btn.go { background: #f59e0b; border-color: #f59e0b; color: rgb(2 6 23); font-weight: 700; }
+    .tk-ed-btn.warn { color: #fca5a5; border-color: rgb(248 113 113 / .5); }
+    .tk-ed-btn:disabled { opacity: .5; }
+    .tk-ed-panel { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .5rem; border: 1px solid rgb(30 41 59); border-radius: .75rem; background: rgb(2 6 23 / .6); font-size: 11px; color: rgb(148 163 184); }
+    .tk-ed-panel input, .tk-ed-panel select { flex: 1 1 10rem; min-width: 0; background: rgb(2 6 23); border: 1px solid rgb(51 65 85); border-radius: .6rem; padding: .45rem .6rem; font-size: 12px; color: rgb(241 245 249); }
+    .tk-ed-selbar { min-height: 2.6rem; }
+    .tk-ed .tk-canvas { background-image: radial-gradient(rgb(51 65 85 / .55) 1px, transparent 1px); background-size: 20px 20px; }
+    .tk-ed .tk-node { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; padding-right: 16px; }
+    .tk-ed .tk-node.tk-new { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; }
+    .tk-ed .tk-node.tk-sel { box-shadow: 0 0 0 2px #f59e0b; }
+    .tk-ed .tk-node.tk-from { box-shadow: 0 0 0 2px #818cf8; }
+    .tk-ed-handle { position: absolute; right: -10px; top: 50%; width: 20px; height: 20px; margin-top: -10px; border-radius: 999px; background: rgb(30 41 59); border: 2px solid rgb(129 140 248); touch-action: none; cursor: crosshair; }
+    .tk-ed-empty { position: absolute; left: 1rem; top: 1rem; right: 1rem; font-size: 11px; color: rgb(100 116 139); }
+    .tk-edge-rel { stroke: #64748b; stroke-dasharray: 2 4; }
+    .tk-edge.tk-sel { stroke-width: 3.2; }
+    .tk-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
+    .tk-ed-temp { fill: none; stroke: #818cf8; stroke-width: 2; stroke-dasharray: 4 4; }
     .tk-legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: 10px; color: rgb(148 163 184); padding: 0 .25rem; }
     .tk-legend > * { display: inline-flex; align-items: center; gap: .3rem; }
     .tk-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
@@ -596,7 +621,9 @@
       fieldDesk: "dag_fielddesk_v1", // address of the user's own FieldDesk, so a work order can be handed to it in a link
       skill: "dag_skill_v1", // demo: the SKILL.md text kept in this browser; connected: our own last write, until the repo listing catches up
       tasks: "dag_tasks_v1", // demo only: task records kept in this browser, { [id]: file text }; null means "the sample ones"
-      taskView: "dag_task_view_v1" // list or map
+      taskView: "dag_task_view_v1", // list or map
+      maps: "dag_maps_v1", // demo only: named task maps kept in this browser, { [id]: file text }
+      taskMap: "dag_task_map_v1" // which named map was open last ("" = the automatic one)
     };
 
     // Per-repo local state: drafts and overrides made against one repo never leak into another, or into the demo.
@@ -717,12 +744,16 @@
       recordCtx: null,
       reviseCtx: null,
       demoTasks: loadJsonStorage(STORAGE_KEYS.tasks, null),
+      demoMaps: loadJsonStorage(STORAGE_KEYS.maps, null),
+      taskMapId: String(loadJsonStorage(STORAGE_KEYS.taskMap, "") || ""), // "" = the automatic map of every task; otherwise a named map
+      mapEdit: null,       // the named map being arranged: positions, new tasks and changed links that are not saved yet
       taskView: loadJsonStorage(STORAGE_KEYS.taskView, "list") === "map" ? "map" : "list",
       taskFilter: "",      // "" = all; ready | doing | blocked | done | cancelled
       taskScope: "",       // "" = every task; a root project id; "-" = tasks not tied to a node
       taskQuery: "",
       taskFocus: "",       // a task id: only it, what it waits for and what waits for it
       taskSoftLines: true, // draw scheduling preferences on the map
+      mapNewOpen: false,   // the "name of the new map" row is showing
       taskBusy: false,
       taskDeleteArm: "",
       composeTab: "owner-note",  // 'owner-note' | 'paste-ai'
@@ -1126,6 +1157,7 @@
       const str = (v, d = "") => (v === null || v === undefined || Array.isArray(v)) ? d : String(v);
       const tags = Array.isArray(meta.tags) ? meta.tags.map((t) => String(t)) : [];
       if (path.startsWith("tasks/")) return { kind: "task", item: { ...base, ...taskFromMeta(id, meta, body) } };
+      if (path.startsWith("maps/")) return { kind: "map", item: { ...base, ...mapFromMeta(id, meta, body) } };
       if (path.startsWith("nodes/")) {
         const parents = cleanIdList(meta.parents);
         const kind = !parents.length ? "project" : (["topic", "approach"].includes(meta.kind) ? meta.kind : "topic");
@@ -1249,7 +1281,7 @@
           }
         }
         listing = (tree.tree || [])
-          .filter((e) => e.type === "blob" && /^(nodes|logs|tasks)\/[^/]+\.md$/.test(e.path))
+          .filter((e) => e.type === "blob" && /^(nodes|logs|tasks|maps)\/[^/]+\.md$/.test(e.path))
           .map((e) => ({ path: e.path, sha: e.sha }));
         state.importFiles = (tree.tree || []).filter((e) => e.type === "blob" && /^imports\/[^/]+\.json$/.test(e.path)).map((e) => ({ path: e.path, sha: String(e.sha) }));
         const categoryEntry = (tree.tree || []).find((e) => e.type === "blob" && e.path === DICT_CATEGORIES_PATH);
@@ -1349,22 +1381,24 @@
       const nodes = [];
       const logs = [];
       const tasks = [];
+      const maps = [];
       const warnings = Object.keys(problems).map((p) => `${p}：讀取失敗（${problems[p].message}）`);
       const seenNode = new Set();
       const seenLog = new Set();
       const seenTask = new Set();
+      const seenMap = new Set();
       listing.slice().sort((a, b) => a.path.localeCompare(b.path)).forEach((f) => {
         if (!texts.has(f.path)) return;
         try {
           const parsed = parseRepoFile(f.path, texts.get(f.path), f.sha);
-          const seen = parsed.kind === "node" ? seenNode : parsed.kind === "task" ? seenTask : seenLog;
+          const seen = parsed.kind === "node" ? seenNode : parsed.kind === "task" ? seenTask : parsed.kind === "map" ? seenMap : seenLog;
           if (seen.has(parsed.item.id)) {
             warnings.push(`${f.path}：id「${parsed.item.id}」重複，已略過`);
             problems[f.path] = { type: "dup", message: `id「${parsed.item.id}」和另一個檔案重複，已略過` };
             return;
           }
           seen.add(parsed.item.id);
-          (parsed.kind === "node" ? nodes : parsed.kind === "task" ? tasks : logs).push(parsed.item);
+          (parsed.kind === "node" ? nodes : parsed.kind === "task" ? tasks : parsed.kind === "map" ? maps : logs).push(parsed.item);
         } catch (err) {
           warnings.push(`${f.path}：${err.message}`);
           problems[f.path] = { type: "parse", message: err.message };
@@ -1381,7 +1415,7 @@
       logs.forEach((lg) => {
         if (!seenNode.has(lg.target_node_id)) warnings.push(`${lg._path}：找不到目標節點 ${lg.target_node_id}`);
       });
-      state.staticData = { nodes, logs, tasks };
+      state.staticData = { nodes, logs, tasks, maps };
       applyLoadedSkill(skillSha, skillLoaded);
       state.repoWarnings = warnings;
       state.repoProblems = problems;
@@ -1502,8 +1536,10 @@
       state.deleted = loadDeletedState();
       state.recentWrites = loadJsonStorage(STORAGE_KEYS.recentWrites, []);
       resetRecentState();
-      state.staticData = { nodes: [], logs: [], tasks: [] };
+      state.staticData = { nodes: [], logs: [], tasks: [], maps: [] };
       state.demoTasks = loadJsonStorage(STORAGE_KEYS.tasks, null);
+      state.demoMaps = loadJsonStorage(STORAGE_KEYS.maps, null);
+      state.mapEdit = null;
       state.taskFocus = "";
       state.taskScope = "";
       state.dictCategoryFile = null;
@@ -1544,6 +1580,9 @@
       if (parsed.kind === "task") {
         state.staticData.tasks = (state.staticData.tasks || []).filter((t) => t.id !== parsed.item.id);
         state.staticData.tasks.push(parsed.item);
+      } else if (parsed.kind === "map") {
+        state.staticData.maps = (state.staticData.maps || []).filter((m) => m.id !== parsed.item.id);
+        state.staticData.maps.push(parsed.item);
       } else if (parsed.kind === "node") {
         state.staticData.nodes = state.staticData.nodes.filter((n) => n.id !== parsed.item.id);
         state.staticData.nodes.push(parsed.item);
@@ -1586,17 +1625,29 @@
     }
     // adds: [{ path, markdown }] are new files only; deletes: [path]. The branch is never forced: if someone else wrote
     // in between, the same change is built again on top of theirs.
-    async function commitFiles({ adds, deletes = [], message }) {
+    // adds: new files, refused when one already exists. updates: files that may exist; each is rebuilt by its `build` from
+    // the text the repo holds at that moment (undefined when the file is not there), so a change made elsewhere is kept.
+    async function commitFiles({ adds, deletes = [], updates = [], message }) {
       for (let attempt = 0; attempt < 4; attempt++) {
         const ref = await ghRequest(`/git/ref/heads/${encodePath(ghBranch())}`);
         const head = ref.object.sha;
         const base = (await ghRequest(`/git/commits/${head}`)).tree.sha;
-        const there = new Set(((await ghRequest(`/git/trees/${base}?recursive=1`)).tree || []).map((e) => e.path));
+        const shaOf = new Map(((await ghRequest(`/git/trees/${base}?recursive=1`)).tree || []).map((e) => [e.path, e.sha]));
+        const there = new Set(shaOf.keys());
         const clash = adds.filter((f) => there.has(f.path)).map((f) => f.path);
         if (clash.length) {
           const err = new Error(`repo 裡已經有 ${clash.length} 個同名檔案，請先重新整理頁面`);
           err.clash = clash;
           throw err;
+        }
+        const rebuilt = [];
+        for (const u of updates) {
+          let cur;
+          if (shaOf.has(u.path)) {
+            cur = await repoCache.get("blobs", shaOf.get(u.path));
+            if (cur === undefined) cur = base64ToUtf8((await ghRequest(`/git/blobs/${shaOf.get(u.path)}`)).content);
+          }
+          rebuilt.push({ path: u.path, markdown: u.build(cur) });
         }
         const tree = await ghRequest("/git/trees", {
           method: "POST",
@@ -1604,6 +1655,7 @@
             base_tree: base,
             tree: [
               ...adds.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.markdown })),
+              ...rebuilt.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.markdown })),
               ...deletes.filter((d) => there.has(d)).map((d) => ({ path: d, mode: "100644", type: "blob", sha: null }))
             ]
           }
@@ -1619,9 +1671,9 @@
         // the commit is in by now, so nothing below may fail: without the hashing API the ids come from the listing
         const listed = window.crypto && crypto.subtle ? null
           : new Map(((await ghRequest(`/git/trees/${tree.sha}?recursive=1`).catch(() => ({}))).tree || []).map((e) => [e.path, e.sha]));
-        const written = await Promise.all(adds.map(async (f) => ({ path: f.path, raw: f.markdown, sha: listed ? listed.get(f.path) || "" : await gitBlobSha(f.markdown), at: now })));
+        const written = await Promise.all(adds.concat(rebuilt).map(async (f) => ({ path: f.path, raw: f.markdown, sha: listed ? listed.get(f.path) || "" : await gitBlobSha(f.markdown), at: now })));
         await Promise.all(written.map((w) => repoCache.put("blobs", w.sha, w.raw)));
-        const touched = new Set([...adds.map((f) => f.path), ...deletes]);
+        const touched = new Set([...adds.map((f) => f.path), ...rebuilt.map((f) => f.path), ...deletes]);
         state.recentWrites = state.recentWrites.filter((w) => !touched.has(w.path))
           .concat(written, deletes.map((path) => ({ path, deleted: true, at: now })));
         saveJsonStorage(STORAGE_KEYS.recentWrites, state.recentWrites);
@@ -2206,6 +2258,7 @@
         `  - 案件、關聯、非最新標記：案件的現況只看案件節點（有 \`case_id\` 的節點）上最新一筆由我寫的裁決，別處不另外記狀態。要讓一個節點或「某一筆紀錄」指向案件、其他筆記、新定義或別的知識庫，新增一筆 \`type: link\` 的紀錄：\`target_node_id\` 填來源所在的節點，\`from\` 填來源（節點 id 或那一筆紀錄的 id），\`to\` 填目標清單（節點 id、紀錄 id、案件編號，或 \`知識庫:節點ID\`），\`relation\` 寫關聯類型，內文寫說明。資料過時就加 \`stale: true\`（只有其中一段過時再加 \`quote\` 貼上那段原文），\`to\` 指向取代它的新定義或新決策；原文不要改。「非最新資料」和「廢案」不同：廢案是案件的狀態。裁決只由我寫；你有建議就寫成一般紀錄掛在案件節點上，不要自己裁決。同一個代號查到不同定義時，各建一筆辭典節點並附來源，不要自己決定哪個正確。`,
         "- **免編時間戳**：`id` 與時間戳由網站貼上時自動生成與去重，你只需提供語意清楚的英文短 slug 或標題即可。",
         "- **任務紀錄（`tasks/<id>.md`）可以直接修改**：它只放現況（`state`、`hard_deps` 硬依賴、`after` 排程偏好、`related` 一般關聯、目標、交付物、驗收）。發現更好的做法可以直接改依賴與做法；不可改變我確認過的目標原意，也不可降低交付或驗收標準（`confirmed` 列出我確認過的欄位，只有我能改這一欄）。改了目標、交付物或驗收，或把狀態改成 `done`，要同時新增一筆紀錄說明原因或附上證據。「被阻塞」不要寫進檔案，它是從硬依賴算出來的。",
+        "- **任務地圖（`maps/<id>.md`）只讀**：它是我在網站上排的檢視，只記哪些任務在圖上和位置。不要新增、修改或刪除 `maps/` 裡的檔案；任務之間的連線在任務紀錄裡，要改就改任務紀錄。",
         ""
       ];
     }
@@ -2616,9 +2669,9 @@
               有 ${state.deleted.nodes.length} 個節點、${state.deleted.logs.length} 筆紀錄在這個瀏覽器裡被刪除（隱藏）。按右上的「清空暫存」會全部恢復。
             </div>
           ` : ""}
-          ${!isGitHubConfigured() && state.demoTasks ? `
+          ${!isGitHubConfigured() && (state.demoTasks || state.demoMaps) ? `
             <div id="local-tasks-note" class="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-[11px] text-slate-400 leading-relaxed">
-              任務紀錄的變更也只存在這個瀏覽器。按右上的「清空暫存」會回到範例任務。
+              任務紀錄與任務地圖的變更也只存在這個瀏覽器。按右上的「清空暫存」會回到範例任務。
             </div>
           ` : ""}
           ${files.length === 0 ? `
@@ -2764,7 +2817,7 @@
           saveJsonStorage(STORAGE_KEYS.rarityOverrides, state.rarityOverrides);
           saveJsonStorage(STORAGE_KEYS.deleted, state.deleted);
           if (!isGitHubConfigured()) saveJsonStorage(STORAGE_KEYS.skill, null);
-          if (!isGitHubConfigured()) { state.demoTasks = null; saveJsonStorage(STORAGE_KEYS.tasks, null); }
+          if (!isGitHubConfigured()) { state.demoTasks = null; saveJsonStorage(STORAGE_KEYS.tasks, null); state.demoMaps = null; saveJsonStorage(STORAGE_KEYS.maps, null); state.mapEdit = null; }
           state.confirmClearLocal = false;
           saveJsonStorage(STORAGE_KEYS.localDrafts, state.localDrafts);
           saveJsonStorage(STORAGE_KEYS.parentOverrides, state.parentOverrides);
@@ -4074,7 +4127,7 @@
         || state.deleted.nodes.length > 0
         || state.deleted.logs.length > 0
         || [state.parentOverrides, state.adoptedOverrides, state.pinOverrides, state.statusOverrides, state.rarityOverrides].some((o) => Object.keys(o).length > 0)
-        || (!isGitHubConfigured() && !!state.demoTasks);
+        || (!isGitHubConfigured() && (!!state.demoTasks || !!state.demoMaps));
     }
 
     const SETTABLE_STATUSES = ["active", "exploring", "parked"];
@@ -4448,7 +4501,7 @@
     const RECENT_RESYNC_MAX = 2;
     const recentResync = { head: "", tries: 0, timer: null };
     // The three commit messages this page itself writes. Anything else was committed from outside (an AI, or git by hand).
-    const RECENT_SITE_MSG_RE = /^(Add|Update|Delete) (nodes|logs|tasks)\/\S+\.md( \(.*\))?$/;
+    const RECENT_SITE_MSG_RE = /^(Add|Update|Delete) (nodes|logs|tasks|maps)\/\S+\.md( \(.*\))?$/;
 
     function loadRecentPanel() {
       const p = loadJsonStorage(STORAGE_KEYS.recentPanel, {}) || {};
@@ -8298,8 +8351,607 @@
         </div>`;
     }
 
+    // ---------------------------------------------------------------- named task maps (maps/<id>.md)
+    // A named map only says which tasks are on it and where each one sits. Links are not stored in the map: they are the
+    // hard_deps / after / related of the task records, so a line drawn on one map is the same line on every other map,
+    // and taking a task off a map does not delete the task.
+    const MAP_W = 160, MAP_H = 58, MAP_GRID = 10;
+    const mapDragHold = { active: false, pending: false };
+    const MAP_KINDS = [["hard", "硬依賴", "hard_deps"], ["after", "排程偏好", "after"], ["related", "一般關聯", "related"]];
+    const MAP_REL_KEYS = MAP_KINDS.map((k) => k[2]);
+    function mapFromMeta(id, meta, body) {
+      const items = [];
+      const seen = new Set();
+      String(body || "").split("\n").forEach((line) => {
+        const m = /^\s*(\S+)\s+(-?\d+)\s+(-?\d+)\s*$/.exec(line);
+        if (!m || !ID_RE.test(m[1]) || seen.has(m[1])) return;
+        seen.add(m[1]);
+        items.push({ task: m[1], x: Math.max(0, Number(m[2])), y: Math.max(0, Number(m[3])) });
+      });
+      const str = (v) => (v === null || v === undefined || Array.isArray(v)) ? "" : String(v);
+      return { id, title: str(meta.title).trim() || id, items, updated_by: str(meta.updated_by), updated_at: str(meta.updated_at) };
+    }
+    function buildMapMarkdown(m) {
+      return ["---", `id: ${m.id}`, `title: ${JSON.stringify(String(m.title || m.id))}`, `updated_by: ${m.updated_by || "me"}`, `updated_at: ${JSON.stringify(m.updated_at || "")}`, "---",
+        ...m.items.map((it) => `${it.task} ${Math.round(it.x)} ${Math.round(it.y)}`)].join("\n") + "\n";
+    }
+    let demoMapMemo = { src: undefined, list: [] };
+    function getMaps() {
+      let list;
+      if (isGitHubConfigured()) list = state.staticData.maps || [];
+      else if (demoMapMemo.src === state.demoMaps) list = demoMapMemo.list;
+      else {
+        list = [];
+        Object.keys(state.demoMaps || {}).forEach((id) => {
+          try { list.push(parseRepoFile(`maps/${id}.md`, state.demoMaps[id], "").item); } catch { /* unreadable: left out */ }
+        });
+        demoMapMemo = { src: state.demoMaps, list };
+      }
+      return list.slice().sort((x, y) => x.title.localeCompare(y.title, "zh-Hant"));
+    }
+    // An id nobody typed: the name itself when it is plain Latin letters, otherwise a prefix and a number.
+    function autoId(title, taken, prefix) {
+      const used = new Set([...taken].map((x) => String(x).toLowerCase()));
+      const slug = String(title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+      const base = /[a-z]/.test(slug) && slug.length >= 3 ? slug : prefix;
+      if (base !== prefix && !used.has(base)) return base;
+      for (let n = base === prefix ? 1 : 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
+    }
+    function mapSnap(v) {
+      return Math.max(0, Math.round(v / MAP_GRID) * MAP_GRID);
+    }
+    function openMapEdit(id) {
+      const m = getMaps().find((x) => x.id === id);
+      if (!m) { state.mapEdit = null; return false; }
+      const known = new Set(getTasks().map((t) => t.id));
+      const pos = {};
+      m.items.forEach((it) => { if (known.has(it.task)) pos[it.task] = { x: it.x, y: it.y }; });
+      state.mapEdit = { id: m.id, title: m.title, isNew: false, pos, lost: m.items.filter((it) => !known.has(it.task)).length,
+        added: {}, rel: {}, dirty: false, sel: null, linkFrom: "", kind: "hard", panel: "", arm: false, scroll: [0, 0], typed: {}, focus: "" };
+      return true;
+    }
+    // The tasks as they would be once the unsaved changes on the open map are saved.
+    function mapWorkingTasks(e) {
+      const list = getTasks().map((t) => (e.rel[t.id] ? { ...t, ...e.rel[t.id] } : t));
+      Object.keys(e.added).forEach((id) => list.push({ ...taskFromMeta(id, { title: e.added[id].title, state: "todo", ...(e.rel[id] || {}) }, ""), _new: true }));
+      return list;
+    }
+    function mapRelOf(tasks, id) {
+      const t = tasks.find((x) => x.id === id) || {};
+      const out = {};
+      MAP_REL_KEYS.forEach((k) => { out[k] = (t[k] || []).slice(); });
+      return out;
+    }
+    // Draw a line from one task to another: `to` then waits for, follows or refers to `from`. Returns "" or why it was refused.
+    function mapLink(e, from, to, kind) {
+      if (from === to) return "不能連到自己";
+      const tasks = mapWorkingTasks(e);
+      const name = (id) => (tasks.find((t) => t.id === id) || { title: id }).title;
+      const mine = mapRelOf(tasks, to);
+      const theirs = mapRelOf(tasks, from);
+      if (kind !== "hard" && theirs.hard_deps.includes(to)) return `「${name(from)}」已經在等「${name(to)}」，方向相反的線要先解除`;
+      MAP_REL_KEYS.forEach((k) => { mine[k] = mine[k].filter((d) => d !== from); });
+      mine[MAP_KINDS.find((k) => k[0] === kind)[2]].push(from);
+      if (kind === "hard") {
+        const loop = taskLoopIfSaved(tasks, to, mine.hard_deps);
+        if (loop) return `這條硬依賴會造成循環：${loop.map(name).join(" → ")}`;
+      }
+      e.rel[to] = mine;
+      // one pair, one line: a softer line the other way round is replaced by this one
+      if (MAP_REL_KEYS.some((k) => k !== "hard_deps" && theirs[k].includes(to))) {
+        MAP_REL_KEYS.forEach((k) => { if (k !== "hard_deps") theirs[k] = theirs[k].filter((d) => d !== to); });
+        e.rel[from] = theirs;
+      }
+      e.dirty = true;
+      return "";
+    }
+    function mapUnlink(e, from, to) {
+      const mine = mapRelOf(mapWorkingTasks(e), to);
+      MAP_REL_KEYS.forEach((k) => { mine[k] = mine[k].filter((d) => d !== from); });
+      e.rel[to] = mine;
+      e.dirty = true;
+    }
+    function mapEdges(e, tasks) {
+      const lines = [];
+      const byId = new Map(tasks.map((t) => [t.id, t]));
+      Object.keys(e.pos).forEach((id) => {
+        const t = byId.get(id);
+        if (!t) return;
+        const drawn = new Set(); // one pair, one line: the strongest kind a record holds for it
+        MAP_KINDS.forEach(([kind, , key]) => (t[key] || []).forEach((d) => {
+          if (d === id || !e.pos[d] || !byId.has(d) || drawn.has(d)) return;
+          drawn.add(d);
+          lines.push({ from: d, to: id, kind, look: kind === "hard" ? (byId.get(d).state === "done" ? "met" : "open") : kind === "after" ? "soft" : "rel" });
+        }));
+      });
+      return lines;
+    }
+    function mapEdgePath(p, q) {
+      const gap = 6;
+      const py = p.y + MAP_H / 2, qy = q.y + MAP_H / 2;
+      if (q.x >= p.x + MAP_W - 10) {
+        const x1 = p.x + MAP_W, x2 = q.x - gap, bend = Math.max(24, (x2 - x1) / 2);
+        return `M${x1} ${py} C${x1 + bend} ${py} ${x2 - bend} ${qy} ${x2} ${qy}`;
+      }
+      if (q.x + MAP_W <= p.x + 10) {
+        const x1 = p.x, x2 = q.x + MAP_W + gap, bend = Math.max(24, (x1 - x2) / 2);
+        return `M${x1} ${py} C${x1 - bend} ${py} ${x2 + bend} ${qy} ${x2} ${qy}`;
+      }
+      const px = p.x + MAP_W / 2, qx = q.x + MAP_W / 2;
+      if (qy >= py) {
+        const y1 = p.y + MAP_H, y2 = q.y - gap, bend = Math.max(16, (y2 - y1) / 2);
+        return `M${px} ${y1} C${px} ${y1 + bend} ${qx} ${y2 - bend} ${qx} ${y2}`;
+      }
+      const y1 = p.y, y2 = q.y + MAP_H + gap, bend = Math.max(16, (y1 - y2) / 2);
+      return `M${px} ${y1} C${px} ${y1 - bend} ${qx} ${y2 + bend} ${qx} ${y2}`;
+    }
+    // A free place for one more box, starting from the corner of what is on screen.
+    function mapFreeSpot(e) {
+      const x0 = mapSnap((e.scroll[0] || 0) + 30), y0 = mapSnap((e.scroll[1] || 0) + 30);
+      let x = x0, y = y0;
+      const taken = () => Object.values(e.pos).some((p) => Math.abs(p.x - x) < MAP_W + 10 && Math.abs(p.y - y) < MAP_H + 10);
+      for (let n = 0; taken() && n < 400; n++) {
+        y += MAP_H + 22;
+        if (y > y0 + 5 * (MAP_H + 22)) { y = y0; x += MAP_W + 40; }
+      }
+      return { x, y };
+    }
+
+    function renderMapEditor() {
+      const e = state.mapEdit;
+      if (!e) return "";
+      const tasks = mapWorkingTasks(e);
+      const a = analyzeTasks(tasks);
+      const ids = Object.keys(e.pos).filter((id) => a.byId.has(id));
+      const lines = mapEdges(e, tasks);
+      const width = Math.max(640, ...ids.map((id) => e.pos[id].x + MAP_W + 140));
+      const height = Math.max(380, ...ids.map((id) => e.pos[id].y + MAP_H + 140));
+      // sized in page units, so the arrowhead of a selected (thicker) line stays the same size
+      const marker = (id, color) => `<marker id="${id}" viewBox="0 0 8 8" refX="6" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="${color}"/></marker>`;
+      const title = (id) => (a.byId.get(id) || { title: id }).title;
+      const kindName = (kind) => MAP_KINDS.find((k) => k[0] === kind)[1];
+      const btn = (act, label, cls = "", more = "") => `<button type="button" data-ed="${act}" class="tk-ed-btn ${cls}" ${more}>${label}</button>`;
+      const offMap = tasks.filter((t) => !e.pos[t.id] && !t._new);
+      const sel = e.sel;
+      const selEdge = sel && sel.type === "edge" ? lines.find((ln) => ln.from === sel.from && ln.to === sel.to) : null;
+      const selNode = sel && sel.type === "node" && e.pos[sel.id] && a.byId.has(sel.id) ? sel.id : "";
+      let bar = `<span>拖曳方塊可以移動；點方塊或線可以選取。拉線：拖方塊右邊的圓點到另一個方塊，或選取後按「從這裡拉線」。</span>`;
+      if (e.linkFrom && e.pos[e.linkFrom]) {
+        bar = `<span class="tk-ed-strong">從「${escapeHtml(title(e.linkFrom))}」拉${kindName(e.kind)}：點要接到的任務${e.kind === "hard" ? "（它要等這一筆完成）" : ""}</span>${btn("link-cancel", "取消")}`;
+      } else if (selEdge) {
+        const say = selEdge.kind === "hard" ? `「${escapeHtml(title(selEdge.to))}」要等「${escapeHtml(title(selEdge.from))}」` : selEdge.kind === "after" ? `「${escapeHtml(title(selEdge.to))}」建議排在「${escapeHtml(title(selEdge.from))}」之後` : `「${escapeHtml(title(selEdge.to))}」參考「${escapeHtml(title(selEdge.from))}」`;
+        bar = `<span class="tk-ed-strong">${say}</span>
+          ${MAP_KINDS.map(([k, label]) => `<button type="button" data-ed-rekind="${k}" class="tk-ed-btn ${selEdge.kind === k ? "on" : ""}">${label}</button>`).join("")}
+          ${btn("unlink", "解除連線", "warn")}`;
+      } else if (selNode) {
+        const t = a.byId.get(selNode);
+        const outside = MAP_REL_KEYS.reduce((n, k) => n + (t[k] || []).filter((d) => !e.pos[d]).length, 0);
+        bar = `<span class="tk-ed-strong">${escapeHtml(t.title)}${t._new ? "（新任務，儲存後建立）" : ""}</span>
+          ${outside ? `<span>另有 ${outside} 條線連到不在這張地圖上的任務</span>` : ""}
+          ${btn("link-from", "從這裡拉線")}
+          ${t._new ? "" : btn("open-task", "開啟任務")}
+          ${btn("remove-node", t._new ? "刪掉這個新任務" : "從地圖移除", "warn")}`;
+      }
+      return `
+        <div class="tk-ed-bar">
+          <span class="tk-ed-title" id="tk-ed-title">${escapeHtml(e.title)}</span>
+          ${e.dirty || e.isNew ? `<span class="tk-ed-dirty" id="tk-ed-dirty">還沒儲存</span>` : ""}
+          <span class="tk-ed-spacer"></span>
+          ${e.dirty || e.isNew ? `${btn("discard", "捨棄修改", "", state.taskBusy ? "disabled" : "")}${btn("save", state.taskBusy ? "儲存中…" : "儲存", "go", state.taskBusy ? "disabled" : "")}` : ""}
+        </div>
+        <div class="tk-ed-bar">
+          <span>拉線種類</span>
+          ${MAP_KINDS.map(([k, label]) => `<button type="button" data-ed-kind="${k}" class="tk-ed-btn ${e.kind === k ? "on" : ""}" aria-pressed="${e.kind === k}">${label}</button>`).join("")}
+          <span class="tk-ed-spacer"></span>
+          ${btn("panel-new", "＋ 新任務", e.panel === "new" ? "on" : "")}
+          ${btn("panel-add", "加入既有任務", e.panel === "add" ? "on" : "")}
+          ${btn("panel-more", "改名／刪除", e.panel === "more" ? "on" : "")}
+        </div>
+        ${e.panel === "new" ? `
+          <form class="tk-ed-panel" id="tk-ed-new">
+            <input id="tk-ed-new-title" type="text" maxlength="80" placeholder="任務名稱（其他欄位之後再補）" autocomplete="off" value="${escapeHtml(e.typed["tk-ed-new-title"] || "")}" />
+            <button type="submit" class="tk-ed-btn go">放到地圖上</button>
+          </form>` : ""}
+        ${e.panel === "add" ? `
+          <form class="tk-ed-panel" id="tk-ed-add">
+            ${offMap.length ? `
+              <select id="tk-ed-add-pick" aria-label="要加入地圖的任務">
+                ${offMap.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)}</option>`).join("")}
+              </select>
+              <button type="submit" class="tk-ed-btn go">加入</button>
+              ${btn("add-linked", "連同有連線的一起加入")}` : `<span>所有任務都已經在這張地圖上。</span>`}
+          </form>` : ""}
+        ${e.panel === "more" ? `
+          <form class="tk-ed-panel" id="tk-ed-rename">
+            <input id="tk-ed-rename-title" type="text" maxlength="60" value="${escapeHtml(e.typed["tk-ed-rename-title"] === undefined ? e.title : e.typed["tk-ed-rename-title"])}" aria-label="地圖名稱" autocomplete="off" />
+            <button type="submit" class="tk-ed-btn">改名</button>
+            ${e.isNew ? "" : btn("delete-map", e.arm ? "再按一次：刪除這張地圖（任務不會被刪）" : "刪除這張地圖", "warn")}
+          </form>` : ""}
+        ${e.lost ? `<div class="tk-warn">這張地圖上有 ${e.lost} 個任務已經不存在，儲存時會從地圖移除。</div>` : ""}
+        <div class="tk-wrap" id="tk-ed-wrap">
+          <div class="tk-canvas" id="tk-ed-canvas" style="width:${width}px;height:${height}px">
+            <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">
+              <defs>${marker("tk-ed-arrow-open", "#fb923c")}${marker("tk-ed-arrow-met", "#c9a352")}${marker("tk-ed-arrow-soft", "#818cf8")}</defs>
+              ${lines.map((ln) => {
+                const d = mapEdgePath(e.pos[ln.from], e.pos[ln.to]);
+                const on = selEdge === ln;
+                return `<path data-ed-edge="${escapeHtml(ln.from)} ${escapeHtml(ln.to)}" class="tk-edge tk-edge-${ln.look}${on ? " tk-sel" : ""}" d="${d}" ${ln.look === "rel" ? "" : `marker-end="url(#tk-ed-arrow-${ln.look})"`}/>
+                  <path data-ed-edge="${escapeHtml(ln.from)} ${escapeHtml(ln.to)}" data-ed-hit="1" class="tk-hit" d="${d}"><title>${escapeHtml(`${title(ln.from)} → ${title(ln.to)}（${kindName(ln.kind)}）`)}</title></path>`;
+              }).join("")}
+              <path id="tk-ed-temp" class="tk-ed-temp" d="" style="display:none"/>
+            </svg>
+            ${ids.map((id) => {
+              const t = a.byId.get(id);
+              const i = a.info.get(id);
+              const p = e.pos[id];
+              const wait = i.status === "blocked" ? (i.inCycle ? "循環依賴" : i.missing.length ? "找不到硬依賴" : `等 ${i.waitingOn.length} 項`) : "";
+              const sub = t._new ? `新任務${wait ? ` · ${wait}` : ""}` : wait || TASK_STATUS_LABEL[i.status];
+              return `
+                <button type="button" data-ed-node="${escapeHtml(id)}" title="${escapeHtml(t.title)}"
+                  class="tk-node tk-${i.status} tk-st-${i.status}${t.optional ? " tk-optional" : ""}${t._new ? " tk-new" : ""}${selNode === id ? " tk-sel" : ""}${e.linkFrom === id ? " tk-from" : ""}"
+                  style="left:${p.x}px;top:${p.y}px;width:${MAP_W}px;height:${MAP_H}px">
+                  <span class="tk-t">${escapeHtml(t.title)}</span>
+                  <span class="tk-s">${escapeHtml(sub)}${t.optional ? " · 可選" : ""}</span>
+                  <span class="tk-ed-handle" data-ed-handle="1" aria-hidden="true"></span>
+                </button>`;
+            }).join("")}
+            ${ids.length ? "" : `<p class="tk-ed-empty">這張地圖還是空的。用上面的「＋ 新任務」或「加入既有任務」開始。</p>`}
+          </div>
+        </div>
+        <div class="tk-ed-panel tk-ed-selbar" id="tk-ed-selbar">${bar}</div>
+        <div class="tk-legend">
+          <span><i class="tk-line" style="border-color:#fb923c"></i>硬依賴（還在等）</span>
+          <span><i class="tk-line" style="border-color:#c9a352"></i>硬依賴（已完成）</span>
+          <span><i class="tk-line" style="border-color:#818cf8;border-top-style:dashed"></i>排程偏好</span>
+          <span><i class="tk-line" style="border-color:#64748b;border-top-style:dotted"></i>一般關聯</span>
+          <span>箭頭指向後做的那一筆</span>
+        </div>`;
+    }
+    function drawMapEditor() {
+      const root = document.getElementById("tk-ed");
+      const e = state.mapEdit;
+      if (!root || !e) { render(); return; }
+      root.innerHTML = renderMapEditor();
+      const wrap = document.getElementById("tk-ed-wrap");
+      if (wrap) { wrap.scrollLeft = e.scroll[0]; wrap.scrollTop = e.scroll[1]; }
+      if (window.lucide) window.lucide.createIcons();
+    }
+    function mapSwitch(id) {
+      const e = state.mapEdit;
+      if (e && (e.dirty || e.isNew) && e.id !== id) {
+        showToast("這張地圖有還沒儲存的修改，請先儲存或捨棄");
+        return false;
+      }
+      state.taskMapId = id;
+      state.mapEdit = null;
+      state.mapNewOpen = false;
+      saveJsonStorage(STORAGE_KEYS.taskMap, id);
+      return true;
+    }
+    async function saveMapEdit() {
+      const e = state.mapEdit;
+      if (!e || state.taskBusy) return;
+      const byId = new Map(getTasks().map((t) => [t.id, t]));
+      const stamp = taskStamp();
+      const keep = Object.keys(e.pos).filter((id) => byId.has(id) || e.added[id]);
+      const creates = Object.keys(e.added).filter((id) => e.pos[id]).map((id) => ({
+        id, fields: { title: e.added[id].title, state: "todo", ...(e.rel[id] || {}), updated_by: "me", updated_at: stamp }
+      }));
+      const patches = [];
+      Object.keys(e.rel).forEach((id) => {
+        const t = byId.get(id);
+        if (!t) return;
+        const changes = {};
+        MAP_REL_KEYS.forEach((k) => { if ((t[k] || []).join("\n") !== e.rel[id][k].join("\n")) changes[k] = e.rel[id][k]; });
+        if (Object.keys(changes).length) patches.push({ id, changes: { ...changes, updated_by: "me", updated_at: stamp } });
+      });
+      const mapMd = buildMapMarkdown({ id: e.id, title: e.title, updated_by: "me", updated_at: stamp, items: keep.map((id) => ({ task: id, x: e.pos[id].x, y: e.pos[id].y })) });
+      const n = creates.length + patches.length;
+      state.taskBusy = true;
+      drawMapEditor();
+      try {
+        if (!isGitHubConfigured()) {
+          const store = {};
+          getTasks().forEach((t) => { store[t.id] = t._raw || buildTaskMarkdown(t); });
+          creates.forEach((c) => { store[c.id] = newTaskMarkdown(c.id, c.fields); });
+          patches.forEach((p) => { store[p.id] = patchTaskMarkdown(store[p.id], p.changes); });
+          if (n) { state.demoTasks = store; saveJsonStorage(STORAGE_KEYS.tasks, store); }
+          state.demoMaps = { ...(state.demoMaps || {}), [e.id]: mapMd };
+          saveJsonStorage(STORAGE_KEYS.maps, state.demoMaps);
+        } else {
+          if (state.dataStatus !== "ok") throw new Error("目前離線或資料還沒讀完，地圖要連上 GitHub 才能儲存");
+          await commitFiles({
+            adds: creates.map((c) => ({ path: `tasks/${c.id}.md`, markdown: newTaskMarkdown(c.id, c.fields) })),
+            updates: [
+              ...patches.map((p) => ({ path: `tasks/${p.id}.md`, build: (cur) => {
+                if (cur === undefined) throw new Error(`找不到任務紀錄 ${p.id}，請重新整理頁面`);
+                return patchTaskMarkdown(cur, p.changes);
+              } })),
+              { path: `maps/${e.id}.md`, build: () => mapMd }
+            ],
+            message: `${e.isNew ? "Add" : "Update"} maps/${e.id}.md${n ? ` (with ${n} task${n > 1 ? "s" : ""})` : ""} (author: me)`
+          });
+        }
+        state.taskBusy = false;
+        state.mapEdit = null;
+        saveJsonStorage(STORAGE_KEYS.taskMap, e.id);
+        showToast(n ? `已儲存地圖，並寫入 ${n} 筆任務紀錄` : "已儲存地圖");
+        render();
+      } catch (err) {
+        state.taskBusy = false;
+        showToast(err.clash ? "有同名的任務紀錄已經存在，請重新整理頁面後再試" : `儲存失敗：${err.message || "寫入失敗"}`);
+        drawMapEditor();
+      }
+    }
+    async function deleteMap() {
+      const e = state.mapEdit;
+      if (!e || state.taskBusy) return;
+      state.taskBusy = true;
+      try {
+        if (!isGitHubConfigured()) {
+          const store = { ...(state.demoMaps || {}) };
+          delete store[e.id];
+          state.demoMaps = store;
+          saveJsonStorage(STORAGE_KEYS.maps, store);
+        } else {
+          const m = (state.staticData.maps || []).find((x) => x.id === e.id);
+          if (m) await deleteRemoteFile(m._path || `maps/${e.id}.md`, m._sha, "任務地圖");
+          state.staticData.maps = (state.staticData.maps || []).filter((x) => x.id !== e.id);
+        }
+        state.taskBusy = false;
+        state.mapEdit = null;
+        state.taskMapId = "";
+        saveJsonStorage(STORAGE_KEYS.taskMap, "");
+        showToast("已刪除地圖；任務紀錄都還在");
+        render();
+      } catch (err) {
+        state.taskBusy = false;
+        showToast(`刪除失敗：${err.message || "寫入失敗"}`);
+        drawMapEditor();
+      }
+    }
+    function mapAct(act, arg) {
+      const e = state.mapEdit;
+      if (!e) return;
+      const tasks = mapWorkingTasks(e);
+      if (act !== "delete-map") e.arm = false;
+      if (act === "save") { saveMapEdit(); return; }
+      if (act === "discard") {
+        const id = e.id, fresh = e.isNew;
+        state.mapEdit = null;
+        if (fresh) { state.taskMapId = ""; saveJsonStorage(STORAGE_KEYS.taskMap, ""); }
+        else openMapEdit(id);
+        render();
+        return;
+      }
+      if (act === "delete-map") {
+        if (!e.arm) { e.arm = true; drawMapEditor(); return; }
+        deleteMap();
+        return;
+      }
+      if (act === "kind") e.kind = arg;
+      else if (act.startsWith("panel-")) { e.panel = e.panel === act.slice(6) ? "" : act.slice(6); delete e.typed["tk-ed-rename-title"]; }
+      else if (act === "link-cancel") e.linkFrom = "";
+      else if (act === "link-from" && e.sel && e.sel.type === "node") { e.linkFrom = e.sel.id; e.sel = null; }
+      else if (act === "open-task" && e.sel) { openTaskDetail(e.sel.id); return; }
+      else if (act === "unlink" && e.sel && e.sel.type === "edge") { mapUnlink(e, e.sel.from, e.sel.to); e.sel = null; }
+      else if (act === "rekind" && e.sel && e.sel.type === "edge") {
+        const err = mapLink(e, e.sel.from, e.sel.to, arg);
+        if (err) showToast(err);
+      } else if (act === "remove-node" && e.sel && e.sel.type === "node") {
+        const id = e.sel.id;
+        delete e.pos[id];
+        if (e.added[id]) {
+          delete e.added[id];
+          delete e.rel[id];
+          tasks.forEach((t) => {
+            if (t.id === id || !MAP_REL_KEYS.some((k) => (t[k] || []).includes(id))) return;
+            const mine = mapRelOf(tasks, t.id);
+            MAP_REL_KEYS.forEach((k) => { mine[k] = mine[k].filter((d) => d !== id); });
+            e.rel[t.id] = mine;
+          });
+        }
+        e.sel = null;
+        e.dirty = true;
+      } else if (act === "new-task") {
+        const title = String(arg || "").trim();
+        if (!title) { showToast("請先填任務名稱"); return; }
+        const id = autoId(title, [...tasks.map((t) => t.id), ...Object.keys(e.added)], e.id);
+        e.added[id] = { title };
+        e.typed["tk-ed-new-title"] = "";
+        e.pos[id] = mapFreeSpot(e);
+        e.sel = { type: "node", id };
+        e.dirty = true;
+      } else if (act === "add-task" || act === "add-linked") {
+        const first = String(arg || "");
+        if (!first || !tasks.some((t) => t.id === first)) return;
+        const add = [first];
+        if (act === "add-linked") {
+          // everything joined to it by any kind of line, in either direction
+          for (let n = 0; n < add.length; n++) {
+            tasks.forEach((t) => {
+              const joined = MAP_REL_KEYS.some((k) => (t[k] || []).includes(add[n])) || (t.id !== add[n] && MAP_REL_KEYS.some((k) => ((tasks.find((x) => x.id === add[n]) || {})[k] || []).includes(t.id)));
+              if (joined && !add.includes(t.id) && !e.pos[t.id]) add.push(t.id);
+            });
+          }
+        }
+        const fresh = add.filter((id) => !e.pos[id]);
+        if (fresh.length > 1) {
+          // a whole chain at once: laid out left to right by what waits for what, below whatever is already on the map
+          const a = analyzeTasks(tasks);
+          const L = layoutTaskMap(fresh.filter((id) => a.byId.has(id)), a);
+          const top = Math.max(0, ...Object.values(e.pos).map((p) => p.y + MAP_H + 40));
+          fresh.forEach((id) => { const p = L.at.get(id); if (p) e.pos[id] = { x: mapSnap(p.x), y: mapSnap(top + p.y) }; });
+        }
+        fresh.forEach((id) => { if (!e.pos[id]) e.pos[id] = mapFreeSpot(e); });
+        e.sel = { type: "node", id: first };
+        e.dirty = true;
+      } else if (act === "rename") {
+        const title = String(arg || "").trim();
+        if (!title) { showToast("請先填地圖名稱"); return; }
+        if (title !== e.title) { e.title = title; e.dirty = true; }
+        delete e.typed["tk-ed-rename-title"];
+        e.panel = "";
+      }
+      drawMapEditor();
+      if ((act === "panel-new" || act === "new-task") && e.panel === "new") { const f = document.getElementById("tk-ed-new-title"); if (f) f.focus(); }
+    }
+    function mapTapNode(id) {
+      const e = state.mapEdit;
+      if (!e) return;
+      if (e.linkFrom && e.linkFrom !== id) {
+        const from = e.linkFrom;
+        e.linkFrom = "";
+        const err = mapLink(e, from, id, e.kind);
+        if (err) showToast(err);
+        else e.sel = { type: "edge", from, to: id };
+      } else {
+        e.linkFrom = "";
+        e.sel = e.sel && e.sel.type === "node" && e.sel.id === id ? null : { type: "node", id };
+      }
+      drawMapEditor();
+    }
+    // One set of listeners on the editor's own element; what is inside it is redrawn after every change.
+    function bindMapEditor() {
+      const root = document.getElementById("tk-ed");
+      if (!root || !state.mapEdit) return;
+      const wrap0 = document.getElementById("tk-ed-wrap");
+      if (wrap0) { wrap0.scrollLeft = state.mapEdit.scroll[0]; wrap0.scrollTop = state.mapEdit.scroll[1]; }
+      // The page can redraw by itself (new data arrived): what was being typed, and where the caret was, come back.
+      if (state.mapEdit.focus) {
+        const f = document.getElementById(state.mapEdit.focus);
+        if (f) { f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch { /* not a text field */ } }
+      }
+      root.addEventListener("input", (ev) => { if (state.mapEdit && ev.target.id) state.mapEdit.typed[ev.target.id] = ev.target.value; });
+      let drag = null;
+      const at = (ev) => {
+        const r = document.getElementById("tk-ed-canvas").getBoundingClientRect();
+        return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+      };
+      const redrawEdges = () => {
+        const e = state.mapEdit;
+        root.querySelectorAll("[data-ed-edge]").forEach((el) => {
+          const [from, to] = el.getAttribute("data-ed-edge").split(" ");
+          if (e.pos[from] && e.pos[to]) el.setAttribute("d", mapEdgePath(e.pos[from], e.pos[to]));
+        });
+      };
+      root.addEventListener("scroll", (ev) => {
+        if (state.mapEdit && ev.target.id === "tk-ed-wrap") state.mapEdit.scroll = [ev.target.scrollLeft, ev.target.scrollTop];
+      }, true);
+      root.addEventListener("pointerdown", (ev) => {
+        const e = state.mapEdit;
+        const node = ev.target.closest ? ev.target.closest("[data-ed-node]") : null;
+        if (!e || !node || ev.button > 0 || state.taskBusy) return;
+        const id = node.getAttribute("data-ed-node");
+        if (!e.pos[id]) return;
+        drag = { link: !!ev.target.closest("[data-ed-handle]"), id, sx: ev.clientX, sy: ev.clientY, ox: e.pos[id].x, oy: e.pos[id].y, moved: false, el: node, pointer: ev.pointerId };
+        mapDragHold.active = true;
+        try { root.setPointerCapture(ev.pointerId); } catch { /* an older browser: the drag still works while the pointer stays inside */ }
+        ev.preventDefault();
+      });
+      root.addEventListener("pointermove", (ev) => {
+        const e = state.mapEdit;
+        if (!drag || !e || ev.pointerId !== drag.pointer) return;
+        const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
+        if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+        drag.moved = true;
+        if (drag.link) {
+          const p = e.pos[drag.id], q = at(ev);
+          const temp = document.getElementById("tk-ed-temp");
+          if (temp) { temp.style.display = ""; temp.setAttribute("d", `M${p.x + MAP_W} ${p.y + MAP_H / 2} L${q.x} ${q.y}`); }
+          return;
+        }
+        e.pos[drag.id] = { x: Math.max(0, drag.ox + dx), y: Math.max(0, drag.oy + dy) };
+        drag.el.style.left = `${e.pos[drag.id].x}px`;
+        drag.el.style.top = `${e.pos[drag.id].y}px`;
+        redrawEdges();
+      });
+      const finish = (ev, cancelled) => {
+        const e = state.mapEdit;
+        if (!drag || !e || ev.pointerId !== drag.pointer) return;
+        const d = drag;
+        drag = null;
+        mapDragHold.active = false;
+        try { root.releasePointerCapture(ev.pointerId); } catch { /* nothing was captured */ }
+        if (mapDragHold.pending) {
+          // the page wanted to redraw meanwhile: settle the drag in the data, then let the whole page draw once
+          mapDragHold.pending = false;
+          setTimeout(render, 0);
+        }
+        if (cancelled) {
+          e.pos[d.id] = { x: d.ox, y: d.oy };
+          drawMapEditor();
+          return;
+        }
+        if (d.link) {
+          const under = d.moved ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
+          const target = under && under.closest ? under.closest("[data-ed-node]") : null;
+          if (target && target.getAttribute("data-ed-node") !== d.id) {
+            const to = target.getAttribute("data-ed-node");
+            const err = mapLink(e, d.id, to, e.kind);
+            if (err) showToast(err);
+            else { e.sel = { type: "edge", from: d.id, to }; e.linkFrom = ""; }
+          } else if (!d.moved) {
+            // a tap on the round handle starts a line that the next tapped task finishes
+            e.linkFrom = e.linkFrom === d.id ? "" : d.id;
+            e.sel = null;
+          }
+          drawMapEditor();
+          return;
+        }
+        if (d.moved) {
+          e.pos[d.id] = { x: mapSnap(e.pos[d.id].x), y: mapSnap(e.pos[d.id].y) };
+          if (e.pos[d.id].x !== d.ox || e.pos[d.id].y !== d.oy) e.dirty = true;
+          drawMapEditor();
+        } else mapTapNode(d.id);
+      };
+      root.addEventListener("pointerup", (ev) => finish(ev, false));
+      root.addEventListener("pointercancel", (ev) => finish(ev, true));
+      root.addEventListener("click", (ev) => {
+        const e = state.mapEdit;
+        if (!e || state.taskBusy) return;
+        const t = ev.target.closest ? ev.target : null;
+        if (!t) return;
+        const act = t.closest("[data-ed]");
+        if (act) { mapAct(act.getAttribute("data-ed"), act.getAttribute("data-ed") === "add-linked" ? (document.getElementById("tk-ed-add-pick") || {}).value : undefined); return; }
+        const kind = t.closest("[data-ed-kind]");
+        if (kind) { mapAct("kind", kind.getAttribute("data-ed-kind")); return; }
+        const rekind = t.closest("[data-ed-rekind]");
+        if (rekind) { mapAct("rekind", rekind.getAttribute("data-ed-rekind")); return; }
+        const hit = t.closest("[data-ed-hit]");
+        if (hit) {
+          const [from, to] = hit.getAttribute("data-ed-edge").split(" ");
+          e.sel = e.sel && e.sel.type === "edge" && e.sel.from === from && e.sel.to === to ? null : { type: "edge", from, to };
+          e.linkFrom = "";
+          drawMapEditor();
+          return;
+        }
+        const node = t.closest("[data-ed-node]");
+        if (node) { if (ev.detail === 0) mapTapNode(node.getAttribute("data-ed-node")); return; } // keyboard; a pointer tap was handled on release
+        if (t.closest("#tk-ed-canvas") && (e.sel || e.linkFrom)) { e.sel = null; e.linkFrom = ""; drawMapEditor(); }
+      });
+      root.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const id = ev.target.id;
+        if (id === "tk-ed-new") mapAct("new-task", (document.getElementById("tk-ed-new-title") || {}).value);
+        else if (id === "tk-ed-add") mapAct("add-task", (document.getElementById("tk-ed-add-pick") || {}).value);
+        else if (id === "tk-ed-rename") mapAct("rename", (document.getElementById("tk-ed-rename-title") || {}).value);
+      });
+    }
+    window.addEventListener("beforeunload", (ev) => {
+      if (state.mapEdit && state.mapEdit.dirty) { ev.preventDefault(); ev.returnValue = ""; }
+    });
+
     function renderTasksView(g) {
       const tasks = getTasks();
+      // Which map is open: the automatic one of every task, or a named one that can be arranged by hand.
+      if (state.taskView === "map" && state.taskMapId) {
+        if (!state.mapEdit || state.mapEdit.id !== state.taskMapId) {
+          if (!openMapEdit(state.taskMapId)) state.taskMapId = "";
+        }
+      } else if (state.mapEdit && !(state.mapEdit.dirty || state.mapEdit.isNew)) state.mapEdit = null;
+      const named = state.taskView === "map" && state.taskMapId && state.mapEdit ? state.mapEdit : null;
+      const maps = getMaps();
       const a = analyzeTasks(tasks);
       const shown = shownTasks(a, g);
       const c = a.counts;
@@ -8347,6 +8999,22 @@
               ${viewBtn("list", "list", "清單")}${viewBtn("map", "waypoints", "地圖")}
             </div>
           </div>
+          ${state.taskView === "map" ? `
+            <div class="flex items-center gap-2" id="task-map-row">
+              <select id="task-map-pick" class="tk-select w-full" aria-label="選擇任務地圖">
+                <option value="" ${named ? "" : "selected"}>自動排列：全部任務（唯讀）</option>
+                ${maps.map((m) => `<option value="${escapeHtml(m.id)}" ${named && named.id === m.id ? "selected" : ""}>${escapeHtml(m.title)}</option>`).join("")}
+                ${named && named.isNew ? `<option value="${escapeHtml(named.id)}" selected>${escapeHtml(named.title)}（還沒儲存）</option>` : ""}
+                <option value="+">＋ 新地圖…</option>
+              </select>
+            </div>
+            ${state.mapNewOpen ? `
+              <form class="tk-ed-panel" id="task-map-new">
+                <input id="task-map-new-title" type="text" maxlength="60" placeholder="新地圖的名稱" autocomplete="off" />
+                <button type="submit" class="tk-ed-btn go">建立</button>
+                <button type="button" id="task-map-new-cancel" class="tk-ed-btn">取消</button>
+              </form>` : ""}` : ""}
+          ${named ? `<div id="tk-ed" class="tk-ed space-y-2">${renderMapEditor()}</div>` : `
           <div class="flex items-center gap-2">
             ${scopes.length + (loose ? 1 : 0) > 1 ? `
               <select id="task-scope" class="tk-select" aria-label="只看某個根專案的任務">
@@ -8383,7 +9051,7 @@
               <details class="tk-closed" id="task-cancelled">
                 <summary>已取消 ${dropped.length} 項</summary>
                 <div class="space-y-1.5 mt-1.5">${dropped.map((id) => renderTaskRow(a, id, 0)).join("")}</div>
-              </details>` : ""}`}
+              </details>` : ""}`}`}
         </div>`;
     }
 
@@ -8698,6 +9366,31 @@
       }));
       const scope = document.getElementById("task-scope");
       if (scope) scope.addEventListener("change", () => { state.taskScope = scope.value; render(); });
+      const pick = document.getElementById("task-map-pick");
+      if (pick) pick.addEventListener("change", () => {
+        if (pick.value === "+") {
+          if (state.mapEdit && (state.mapEdit.dirty || state.mapEdit.isNew)) showToast("這張地圖有還沒儲存的修改，請先儲存或捨棄");
+          else state.mapNewOpen = true;
+        } else mapSwitch(pick.value);
+        render();
+        const f = document.getElementById("task-map-new-title");
+        if (f) f.focus();
+      });
+      const mapNew = document.getElementById("task-map-new");
+      if (mapNew) {
+        mapNew.addEventListener("submit", (ev) => {
+          ev.preventDefault();
+          const title = String(document.getElementById("task-map-new-title").value || "").trim();
+          if (!title) { showToast("請先填地圖名稱"); return; }
+          const id = autoId(title, getMaps().map((m) => m.id), "map");
+          state.mapNewOpen = false;
+          state.taskMapId = id;
+          state.mapEdit = { id, title, isNew: true, pos: {}, lost: 0, added: {}, rel: {}, dirty: false, sel: null, linkFrom: "", kind: "hard", panel: "", arm: false, scroll: [0, 0], typed: {}, focus: "" };
+          render();
+        });
+        document.getElementById("task-map-new-cancel").addEventListener("click", () => { state.mapNewOpen = false; render(); });
+      }
+      bindMapEditor();
       const soft = document.getElementById("task-soft");
       if (soft) soft.addEventListener("change", () => { state.taskSoftLines = soft.checked; render(); });
       const unfocus = document.getElementById("btn-task-unfocus");
@@ -9384,6 +10077,12 @@
     // Main Render & Event Wiring
     // =========================================================================
     function render() {
+      // A box or a line is being dragged on a named map: redrawing the page now would drop it. Redraw when it is let go.
+      if (mapDragHold.active) { mapDragHold.pending = true; return; }
+      if (state.mapEdit) {
+        const el = document.activeElement;
+        state.mapEdit.focus = el && el.id && el.closest && el.closest("#tk-ed") && /^(INPUT|SELECT)$/.test(el.tagName) ? el.id : "";
+      }
       const g = buildGraphIndex();
       const shell = document.getElementById("app-shell");
       if (shell) {
