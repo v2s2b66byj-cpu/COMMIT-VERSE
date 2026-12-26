@@ -8474,7 +8474,8 @@
         return `M${x1} ${py} C${x1 + bend} ${py} ${x2 - bend} ${qy} ${x2} ${qy}`;
       }
       if (q.x + MAP_W <= p.x + 10) {
-        const x1 = p.x, x2 = q.x + MAP_W + gap, bend = Math.max(24, (x1 - x2) / 2);
+        // arriving on the right side of a box: stop short of the round handle that sits there
+        const x1 = p.x, x2 = q.x + MAP_W + gap + 10, bend = Math.max(24, (x1 - x2) / 2);
         return `M${x1} ${py} C${x1 - bend} ${py} ${x2 + bend} ${qy} ${x2} ${qy}`;
       }
       const px = p.x + MAP_W / 2, qx = q.x + MAP_W / 2;
