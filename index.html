@@ -9,7 +9,7 @@
   <script>
     // Icons are built into the page (no outside script): only the ones this page uses.
     window.lucide = (function () {
-      var ICONS = {"book-a":"\u003cpath d=\"M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20\"/>\u003cpath d=\"m8 13 4-7 4 7\"/>\u003cpath d=\"M9.1 11h5.7\"/>","check-circle-2":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m9 12 2 2 4-4\"/>","chevron-down":"\u003cpath d=\"m6 9 6 6 6-6\"/>","chevron-right":"\u003cpath d=\"m9 18 6-6-6-6\"/>","chevron-up":"\u003cpath d=\"m18 15-6-6-6 6\"/>","cloud-upload":"\u003cpath d=\"M12 13v8\"/>\u003cpath d=\"M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242\"/>\u003cpath d=\"m8 17 4-4 4 4\"/>","copy":"\u003crect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/>\u003cpath d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>","corner-down-right":"\u003cpolyline points=\"15 10 20 15 15 20\"/>\u003cpath d=\"M4 4v7a4 4 0 0 0 4 4h12\"/>","corner-up-left":"\u003cpolyline points=\"9 14 4 9 9 4\"/>\u003cpath d=\"M20 20v-7a4 4 0 0 0-4-4H4\"/>","download":"\u003cpath d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/>\u003cpolyline points=\"7 10 12 15 17 10\"/>\u003cline x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>","external-link":"\u003cpath d=\"M15 3h6v6\"/>\u003cpath d=\"M10 14 21 3\"/>\u003cpath d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/>","eye":"\u003cpath d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>","file-clock":"\u003cpath d=\"M16 22h2a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3\"/>\u003cpath d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>\u003ccircle cx=\"8\" cy=\"16\" r=\"6\"/>\u003cpath d=\"M9.5 17.5 8 16.25V14\"/>","file-pen-line":"\u003cpath d=\"m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2\"/>\u003cpath d=\"M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"/>\u003cpath d=\"M8 18h1\"/>","file-plus-2":"\u003cpath d=\"M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4\"/>\u003cpath d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>\u003cpath d=\"M3 15h6\"/>\u003cpath d=\"M6 12v6\"/>","file-text":"\u003cpath d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/>\u003cpath d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>\u003cpath d=\"M10 9H8\"/>\u003cpath d=\"M16 13H8\"/>\u003cpath d=\"M16 17H8\"/>","flask-conical":"\u003cpath d=\"M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2\"/>\u003cpath d=\"M8.5 2h7\"/>\u003cpath d=\"M7 16h10\"/>","folder-down":"\u003cpath d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>\u003cpath d=\"M12 10v6\"/>\u003cpath d=\"m15 13-3 3-3-3\"/>","folder-kanban":"\u003cpath d=\"M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z\"/>\u003cpath d=\"M8 10v4\"/>\u003cpath d=\"M12 10v2\"/>\u003cpath d=\"M16 10v6\"/>","folder-tree":"\u003cpath d=\"M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z\"/>\u003cpath d=\"M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z\"/>\u003cpath d=\"M3 5a2 2 0 0 0 2 2h3\"/>\u003cpath d=\"M3 3v13a2 2 0 0 0 2 2h3\"/>","fullscreen":"\u003cpath d=\"M3 7V5a2 2 0 0 1 2-2h2\"/>\u003cpath d=\"M17 3h2a2 2 0 0 1 2 2v2\"/>\u003cpath d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/>\u003cpath d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/>\u003crect width=\"10\" height=\"8\" x=\"7\" y=\"8\" rx=\"1\"/>","gavel":"\u003cpath d=\"m14.5 12.5-8 8a2.119 2.119 0 1 1-3-3l8-8\"/>\u003cpath d=\"m16 16 6-6\"/>\u003cpath d=\"m8 8 6-6\"/>\u003cpath d=\"m9 7 8 8\"/>\u003cpath d=\"m21 11-8-8\"/>","git-branch":"\u003cline x1=\"6\" x2=\"6\" y1=\"3\" y2=\"15\"/>\u003ccircle cx=\"18\" cy=\"6\" r=\"3\"/>\u003ccircle cx=\"6\" cy=\"18\" r=\"3\"/>\u003cpath d=\"M18 9a9 9 0 0 1-9 9\"/>","git-fork":"\u003ccircle cx=\"12\" cy=\"18\" r=\"3\"/>\u003ccircle cx=\"6\" cy=\"6\" r=\"3\"/>\u003ccircle cx=\"18\" cy=\"6\" r=\"3\"/>\u003cpath d=\"M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9\"/>\u003cpath d=\"M12 12v3\"/>","git-merge":"\u003ccircle cx=\"18\" cy=\"18\" r=\"3\"/>\u003ccircle cx=\"6\" cy=\"6\" r=\"3\"/>\u003cpath d=\"M6 21V9a9 9 0 0 0 9 9\"/>","github":"\u003cpath d=\"M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4\"/>\u003cpath d=\"M9 18c-4.51 2-5-2-7-2\"/>","grid":"\u003crect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>\u003cpath d=\"M3 9h18\"/>\u003cpath d=\"M3 15h18\"/>\u003cpath d=\"M9 3v18\"/>\u003cpath d=\"M15 3v18\"/>","hard-drive":"\u003cline x1=\"22\" x2=\"2\" y1=\"12\" y2=\"12\"/>\u003cpath d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>\u003cline x1=\"6\" x2=\"6.01\" y1=\"16\" y2=\"16\"/>\u003cline x1=\"10\" x2=\"10.01\" y1=\"16\" y2=\"16\"/>","history":"\u003cpath d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/>\u003cpath d=\"M3 3v5h5\"/>\u003cpath d=\"M12 7v5l4 2\"/>","home":"\u003cpath d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/>\u003cpath d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>","info":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"M12 16v-4\"/>\u003cpath d=\"M12 8h.01\"/>","layers":"\u003cpath d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/>\u003cpath d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/>\u003cpath d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/>","layout-grid":"\u003crect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/>\u003crect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/>\u003crect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/>\u003crect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/>","library":"\u003cpath d=\"m16 6 4 14\"/>\u003cpath d=\"M12 6v14\"/>\u003cpath d=\"M8 8v12\"/>\u003cpath d=\"M4 4v16\"/>","link":"\u003cpath d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/>\u003cpath d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>","link-2":"\u003cpath d=\"M9 17H7A5 5 0 0 1 7 7h2\"/>\u003cpath d=\"M15 7h2a5 5 0 1 1 0 10h-2\"/>\u003cline x1=\"8\" x2=\"16\" y1=\"12\" y2=\"12\"/>","list":"\u003cpath d=\"M3 12h.01\"/>\u003cpath d=\"M3 18h.01\"/>\u003cpath d=\"M3 6h.01\"/>\u003cpath d=\"M8 12h13\"/>\u003cpath d=\"M8 18h13\"/>\u003cpath d=\"M8 6h13\"/>","list-tree":"\u003cpath d=\"M21 12h-8\"/>\u003cpath d=\"M21 6H8\"/>\u003cpath d=\"M21 18h-8\"/>\u003cpath d=\"M3 6v4c0 1.1.9 2 2 2h3\"/>\u003cpath d=\"M3 10v6c0 1.1.9 2 2 2h3\"/>","loader":"\u003cpath d=\"M12 2v4\"/>\u003cpath d=\"m16.2 7.8 2.9-2.9\"/>\u003cpath d=\"M18 12h4\"/>\u003cpath d=\"m16.2 16.2 2.9 2.9\"/>\u003cpath d=\"M12 18v4\"/>\u003cpath d=\"m4.9 19.1 2.9-2.9\"/>\u003cpath d=\"M2 12h4\"/>\u003cpath d=\"m4.9 4.9 2.9 2.9\"/>","logs":"\u003cpath d=\"M13 12h8\"/>\u003cpath d=\"M13 18h8\"/>\u003cpath d=\"M13 6h8\"/>\u003cpath d=\"M3 12h1\"/>\u003cpath d=\"M3 18h1\"/>\u003cpath d=\"M3 6h1\"/>\u003cpath d=\"M8 12h1\"/>\u003cpath d=\"M8 18h1\"/>\u003cpath d=\"M8 6h1\"/>","maximize":"\u003cpath d=\"M8 3H5a2 2 0 0 0-2 2v3\"/>\u003cpath d=\"M21 8V5a2 2 0 0 0-2-2h-3\"/>\u003cpath d=\"M3 16v3a2 2 0 0 0 2 2h3\"/>\u003cpath d=\"M16 21h3a2 2 0 0 0 2-2v-3\"/>","minus":"\u003cpath d=\"M5 12h14\"/>","network":"\u003crect x=\"16\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\"/>\u003crect x=\"2\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\"/>\u003crect x=\"9\" y=\"2\" width=\"6\" height=\"6\" rx=\"1\"/>\u003cpath d=\"M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3\"/>\u003cpath d=\"M12 12V8\"/>","notebook-pen":"\u003cpath d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\"/>\u003cpath d=\"M2 6h4\"/>\u003cpath d=\"M2 10h4\"/>\u003cpath d=\"M2 14h4\"/>\u003cpath d=\"M2 18h4\"/>\u003cpath d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"/>","pin":"\u003cpath d=\"M12 17v5\"/>\u003cpath d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>","plus":"\u003cpath d=\"M5 12h14\"/>\u003cpath d=\"M12 5v14\"/>","radio":"\u003cpath d=\"M4.9 19.1C1 15.2 1 8.8 4.9 4.9\"/>\u003cpath d=\"M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"2\"/>\u003cpath d=\"M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5\"/>\u003cpath d=\"M19.1 4.9C23 8.8 23 15.1 19.1 19\"/>","refresh-cw":"\u003cpath d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/>\u003cpath d=\"M21 3v5h-5\"/>\u003cpath d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/>\u003cpath d=\"M8 16H3v5\"/>","scroll":"\u003cpath d=\"M19 17V5a2 2 0 0 0-2-2H4\"/>\u003cpath d=\"M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3\"/>","search":"\u003ccircle cx=\"11\" cy=\"11\" r=\"8\"/>\u003cpath d=\"m21 21-4.3-4.3\"/>","settings":"\u003cpath d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>","sliders-horizontal":"\u003cline x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\"/>\u003cline x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\"/>\u003cline x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\"/>\u003cline x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\"/>\u003cline x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\"/>\u003cline x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\"/>\u003cline x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\"/>\u003cline x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\"/>\u003cline x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\"/>","sparkles":"\u003cpath d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\"/>\u003cpath d=\"M20 3v4\"/>\u003cpath d=\"M22 5h-4\"/>\u003cpath d=\"M4 17v2\"/>\u003cpath d=\"M5 18H3\"/>","table":"\u003cpath d=\"M12 3v18\"/>\u003crect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>\u003cpath d=\"M3 9h18\"/>\u003cpath d=\"M3 15h18\"/>","text":"\u003cpath d=\"M17 6.1H3\"/>\u003cpath d=\"M21 12.1H3\"/>\u003cpath d=\"M15.1 18H3\"/>","trash-2":"\u003cpath d=\"M3 6h18\"/>\u003cpath d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/>\u003cpath d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>\u003cline x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\"/>\u003cline x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\"/>","triangle-alert":"\u003cpath d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/>\u003cpath d=\"M12 9v4\"/>\u003cpath d=\"M12 17h.01\"/>","unlink":"\u003cpath d=\"m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71\"/>\u003cpath d=\"m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71\"/>\u003cline x1=\"8\" x2=\"8\" y1=\"2\" y2=\"5\"/>\u003cline x1=\"2\" x2=\"5\" y1=\"8\" y2=\"8\"/>\u003cline x1=\"16\" x2=\"16\" y1=\"19\" y2=\"22\"/>\u003cline x1=\"19\" x2=\"22\" y1=\"16\" y2=\"16\"/>","waypoints":"\u003ccircle cx=\"12\" cy=\"4.5\" r=\"2.5\"/>\u003cpath d=\"m10.2 6.3-3.9 3.9\"/>\u003ccircle cx=\"4.5\" cy=\"12\" r=\"2.5\"/>\u003cpath d=\"M7 12h10\"/>\u003ccircle cx=\"19.5\" cy=\"12\" r=\"2.5\"/>\u003cpath d=\"m13.8 17.7 3.9-3.9\"/>\u003ccircle cx=\"12\" cy=\"19.5\" r=\"2.5\"/>","wifi-off":"\u003cpath d=\"M12 20h.01\"/>\u003cpath d=\"M8.5 16.429a5 5 0 0 1 7 0\"/>\u003cpath d=\"M5 12.859a10 10 0 0 1 5.17-2.69\"/>\u003cpath d=\"M19 12.859a10 10 0 0 0-2.007-1.523\"/>\u003cpath d=\"M2 8.82a15 15 0 0 1 4.177-2.643\"/>\u003cpath d=\"M22 8.82a15 15 0 0 0-11.288-3.764\"/>\u003cpath d=\"m2 2 20 20\"/>","x":"\u003cpath d=\"M18 6 6 18\"/>\u003cpath d=\"m6 6 12 12\"/>","x-circle":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m15 9-6 6\"/>\u003cpath d=\"m9 9 6 6\"/>","youtube":"\u003cpath d=\"M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17\"/>\u003cpath d=\"m10 15 5-3-5-3z\"/>","lock":"\u003crect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/>\u003cpath d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>\u003ccircle cx=\"12\" cy=\"16\" r=\"1\"/>","ban":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m4.9 4.9 14.2 14.2\"/>","circle-play":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m10 8 6 4-6 4z\"/>"};
+      var ICONS = {"book-a":"\u003cpath d=\"M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20\"/>\u003cpath d=\"m8 13 4-7 4 7\"/>\u003cpath d=\"M9.1 11h5.7\"/>","check-circle-2":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m9 12 2 2 4-4\"/>","chevron-down":"\u003cpath d=\"m6 9 6 6 6-6\"/>","chevron-right":"\u003cpath d=\"m9 18 6-6-6-6\"/>","chevron-up":"\u003cpath d=\"m18 15-6-6-6 6\"/>","cloud-upload":"\u003cpath d=\"M12 13v8\"/>\u003cpath d=\"M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242\"/>\u003cpath d=\"m8 17 4-4 4 4\"/>","copy":"\u003crect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/>\u003cpath d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>","corner-down-right":"\u003cpolyline points=\"15 10 20 15 15 20\"/>\u003cpath d=\"M4 4v7a4 4 0 0 0 4 4h12\"/>","corner-up-left":"\u003cpolyline points=\"9 14 4 9 9 4\"/>\u003cpath d=\"M20 20v-7a4 4 0 0 0-4-4H4\"/>","download":"\u003cpath d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/>\u003cpolyline points=\"7 10 12 15 17 10\"/>\u003cline x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>","external-link":"\u003cpath d=\"M15 3h6v6\"/>\u003cpath d=\"M10 14 21 3\"/>\u003cpath d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/>","eye":"\u003cpath d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>","file-clock":"\u003cpath d=\"M16 22h2a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3\"/>\u003cpath d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>\u003ccircle cx=\"8\" cy=\"16\" r=\"6\"/>\u003cpath d=\"M9.5 17.5 8 16.25V14\"/>","file-pen-line":"\u003cpath d=\"m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2\"/>\u003cpath d=\"M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"/>\u003cpath d=\"M8 18h1\"/>","file-plus-2":"\u003cpath d=\"M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4\"/>\u003cpath d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>\u003cpath d=\"M3 15h6\"/>\u003cpath d=\"M6 12v6\"/>","file-text":"\u003cpath d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/>\u003cpath d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>\u003cpath d=\"M10 9H8\"/>\u003cpath d=\"M16 13H8\"/>\u003cpath d=\"M16 17H8\"/>","flask-conical":"\u003cpath d=\"M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2\"/>\u003cpath d=\"M8.5 2h7\"/>\u003cpath d=\"M7 16h10\"/>","folder-down":"\u003cpath d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>\u003cpath d=\"M12 10v6\"/>\u003cpath d=\"m15 13-3 3-3-3\"/>","folder-kanban":"\u003cpath d=\"M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z\"/>\u003cpath d=\"M8 10v4\"/>\u003cpath d=\"M12 10v2\"/>\u003cpath d=\"M16 10v6\"/>","folder-tree":"\u003cpath d=\"M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z\"/>\u003cpath d=\"M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z\"/>\u003cpath d=\"M3 5a2 2 0 0 0 2 2h3\"/>\u003cpath d=\"M3 3v13a2 2 0 0 0 2 2h3\"/>","fullscreen":"\u003cpath d=\"M3 7V5a2 2 0 0 1 2-2h2\"/>\u003cpath d=\"M17 3h2a2 2 0 0 1 2 2v2\"/>\u003cpath d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/>\u003cpath d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/>\u003crect width=\"10\" height=\"8\" x=\"7\" y=\"8\" rx=\"1\"/>","gavel":"\u003cpath d=\"m14.5 12.5-8 8a2.119 2.119 0 1 1-3-3l8-8\"/>\u003cpath d=\"m16 16 6-6\"/>\u003cpath d=\"m8 8 6-6\"/>\u003cpath d=\"m9 7 8 8\"/>\u003cpath d=\"m21 11-8-8\"/>","git-branch":"\u003cline x1=\"6\" x2=\"6\" y1=\"3\" y2=\"15\"/>\u003ccircle cx=\"18\" cy=\"6\" r=\"3\"/>\u003ccircle cx=\"6\" cy=\"18\" r=\"3\"/>\u003cpath d=\"M18 9a9 9 0 0 1-9 9\"/>","git-fork":"\u003ccircle cx=\"12\" cy=\"18\" r=\"3\"/>\u003ccircle cx=\"6\" cy=\"6\" r=\"3\"/>\u003ccircle cx=\"18\" cy=\"6\" r=\"3\"/>\u003cpath d=\"M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9\"/>\u003cpath d=\"M12 12v3\"/>","git-merge":"\u003ccircle cx=\"18\" cy=\"18\" r=\"3\"/>\u003ccircle cx=\"6\" cy=\"6\" r=\"3\"/>\u003cpath d=\"M6 21V9a9 9 0 0 0 9 9\"/>","github":"\u003cpath d=\"M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4\"/>\u003cpath d=\"M9 18c-4.51 2-5-2-7-2\"/>","grid":"\u003crect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>\u003cpath d=\"M3 9h18\"/>\u003cpath d=\"M3 15h18\"/>\u003cpath d=\"M9 3v18\"/>\u003cpath d=\"M15 3v18\"/>","hard-drive":"\u003cline x1=\"22\" x2=\"2\" y1=\"12\" y2=\"12\"/>\u003cpath d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>\u003cline x1=\"6\" x2=\"6.01\" y1=\"16\" y2=\"16\"/>\u003cline x1=\"10\" x2=\"10.01\" y1=\"16\" y2=\"16\"/>","history":"\u003cpath d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/>\u003cpath d=\"M3 3v5h5\"/>\u003cpath d=\"M12 7v5l4 2\"/>","home":"\u003cpath d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/>\u003cpath d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>","info":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"M12 16v-4\"/>\u003cpath d=\"M12 8h.01\"/>","layers":"\u003cpath d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/>\u003cpath d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/>\u003cpath d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/>","layout-grid":"\u003crect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/>\u003crect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/>\u003crect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/>\u003crect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/>","library":"\u003cpath d=\"m16 6 4 14\"/>\u003cpath d=\"M12 6v14\"/>\u003cpath d=\"M8 8v12\"/>\u003cpath d=\"M4 4v16\"/>","link":"\u003cpath d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/>\u003cpath d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>","link-2":"\u003cpath d=\"M9 17H7A5 5 0 0 1 7 7h2\"/>\u003cpath d=\"M15 7h2a5 5 0 1 1 0 10h-2\"/>\u003cline x1=\"8\" x2=\"16\" y1=\"12\" y2=\"12\"/>","list":"\u003cpath d=\"M3 12h.01\"/>\u003cpath d=\"M3 18h.01\"/>\u003cpath d=\"M3 6h.01\"/>\u003cpath d=\"M8 12h13\"/>\u003cpath d=\"M8 18h13\"/>\u003cpath d=\"M8 6h13\"/>","list-tree":"\u003cpath d=\"M21 12h-8\"/>\u003cpath d=\"M21 6H8\"/>\u003cpath d=\"M21 18h-8\"/>\u003cpath d=\"M3 6v4c0 1.1.9 2 2 2h3\"/>\u003cpath d=\"M3 10v6c0 1.1.9 2 2 2h3\"/>","loader":"\u003cpath d=\"M12 2v4\"/>\u003cpath d=\"m16.2 7.8 2.9-2.9\"/>\u003cpath d=\"M18 12h4\"/>\u003cpath d=\"m16.2 16.2 2.9 2.9\"/>\u003cpath d=\"M12 18v4\"/>\u003cpath d=\"m4.9 19.1 2.9-2.9\"/>\u003cpath d=\"M2 12h4\"/>\u003cpath d=\"m4.9 4.9 2.9 2.9\"/>","logs":"\u003cpath d=\"M13 12h8\"/>\u003cpath d=\"M13 18h8\"/>\u003cpath d=\"M13 6h8\"/>\u003cpath d=\"M3 12h1\"/>\u003cpath d=\"M3 18h1\"/>\u003cpath d=\"M3 6h1\"/>\u003cpath d=\"M8 12h1\"/>\u003cpath d=\"M8 18h1\"/>\u003cpath d=\"M8 6h1\"/>","maximize":"\u003cpath d=\"M8 3H5a2 2 0 0 0-2 2v3\"/>\u003cpath d=\"M21 8V5a2 2 0 0 0-2-2h-3\"/>\u003cpath d=\"M3 16v3a2 2 0 0 0 2 2h3\"/>\u003cpath d=\"M16 21h3a2 2 0 0 0 2-2v-3\"/>","minus":"\u003cpath d=\"M5 12h14\"/>","network":"\u003crect x=\"16\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\"/>\u003crect x=\"2\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\"/>\u003crect x=\"9\" y=\"2\" width=\"6\" height=\"6\" rx=\"1\"/>\u003cpath d=\"M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3\"/>\u003cpath d=\"M12 12V8\"/>","notebook-pen":"\u003cpath d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\"/>\u003cpath d=\"M2 6h4\"/>\u003cpath d=\"M2 10h4\"/>\u003cpath d=\"M2 14h4\"/>\u003cpath d=\"M2 18h4\"/>\u003cpath d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"/>","pin":"\u003cpath d=\"M12 17v5\"/>\u003cpath d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>","plus":"\u003cpath d=\"M5 12h14\"/>\u003cpath d=\"M12 5v14\"/>","radio":"\u003cpath d=\"M4.9 19.1C1 15.2 1 8.8 4.9 4.9\"/>\u003cpath d=\"M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"2\"/>\u003cpath d=\"M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5\"/>\u003cpath d=\"M19.1 4.9C23 8.8 23 15.1 19.1 19\"/>","refresh-cw":"\u003cpath d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/>\u003cpath d=\"M21 3v5h-5\"/>\u003cpath d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/>\u003cpath d=\"M8 16H3v5\"/>","scroll":"\u003cpath d=\"M19 17V5a2 2 0 0 0-2-2H4\"/>\u003cpath d=\"M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3\"/>","search":"\u003ccircle cx=\"11\" cy=\"11\" r=\"8\"/>\u003cpath d=\"m21 21-4.3-4.3\"/>","settings":"\u003cpath d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/>\u003ccircle cx=\"12\" cy=\"12\" r=\"3\"/>","sliders-horizontal":"\u003cline x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\"/>\u003cline x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\"/>\u003cline x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\"/>\u003cline x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\"/>\u003cline x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\"/>\u003cline x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\"/>\u003cline x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\"/>\u003cline x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\"/>\u003cline x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\"/>","sparkles":"\u003cpath d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\"/>\u003cpath d=\"M20 3v4\"/>\u003cpath d=\"M22 5h-4\"/>\u003cpath d=\"M4 17v2\"/>\u003cpath d=\"M5 18H3\"/>","table":"\u003cpath d=\"M12 3v18\"/>\u003crect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>\u003cpath d=\"M3 9h18\"/>\u003cpath d=\"M3 15h18\"/>","text":"\u003cpath d=\"M17 6.1H3\"/>\u003cpath d=\"M21 12.1H3\"/>\u003cpath d=\"M15.1 18H3\"/>","trash-2":"\u003cpath d=\"M3 6h18\"/>\u003cpath d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/>\u003cpath d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>\u003cline x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\"/>\u003cline x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\"/>","triangle-alert":"\u003cpath d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/>\u003cpath d=\"M12 9v4\"/>\u003cpath d=\"M12 17h.01\"/>","unlink":"\u003cpath d=\"m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71\"/>\u003cpath d=\"m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71\"/>\u003cline x1=\"8\" x2=\"8\" y1=\"2\" y2=\"5\"/>\u003cline x1=\"2\" x2=\"5\" y1=\"8\" y2=\"8\"/>\u003cline x1=\"16\" x2=\"16\" y1=\"19\" y2=\"22\"/>\u003cline x1=\"19\" x2=\"22\" y1=\"16\" y2=\"16\"/>","waypoints":"\u003ccircle cx=\"12\" cy=\"4.5\" r=\"2.5\"/>\u003cpath d=\"m10.2 6.3-3.9 3.9\"/>\u003ccircle cx=\"4.5\" cy=\"12\" r=\"2.5\"/>\u003cpath d=\"M7 12h10\"/>\u003ccircle cx=\"19.5\" cy=\"12\" r=\"2.5\"/>\u003cpath d=\"m13.8 17.7 3.9-3.9\"/>\u003ccircle cx=\"12\" cy=\"19.5\" r=\"2.5\"/>","wifi-off":"\u003cpath d=\"M12 20h.01\"/>\u003cpath d=\"M8.5 16.429a5 5 0 0 1 7 0\"/>\u003cpath d=\"M5 12.859a10 10 0 0 1 5.17-2.69\"/>\u003cpath d=\"M19 12.859a10 10 0 0 0-2.007-1.523\"/>\u003cpath d=\"M2 8.82a15 15 0 0 1 4.177-2.643\"/>\u003cpath d=\"M22 8.82a15 15 0 0 0-11.288-3.764\"/>\u003cpath d=\"m2 2 20 20\"/>","x":"\u003cpath d=\"M18 6 6 18\"/>\u003cpath d=\"m6 6 12 12\"/>","x-circle":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m15 9-6 6\"/>\u003cpath d=\"m9 9 6 6\"/>","youtube":"\u003cpath d=\"M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17\"/>\u003cpath d=\"m10 15 5-3-5-3z\"/>","lock":"\u003crect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/>\u003cpath d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>\u003ccircle cx=\"12\" cy=\"16\" r=\"1\"/>","ban":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m4.9 4.9 14.2 14.2\"/>","circle-play":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cpath d=\"m10 8 6 4-6 4z\"/>","circle-pause":"\u003ccircle cx=\"12\" cy=\"12\" r=\"10\"/>\u003cline x1=\"10\" x2=\"10\" y1=\"15\" y2=\"9\"/>\u003cline x1=\"14\" x2=\"14\" y1=\"15\" y2=\"9\"/>"};
       var NS = "http://www.w3.org/2000/svg";
       function createIcons() {
         document.querySelectorAll("[data-lucide]").forEach(function (el) {
@@ -97,8 +97,9 @@
     .tk-st-doing, .tk-chip-doing { --tk: #38bdf8; --tk-bg: #111d2f; --tk-line: rgb(56 189 248 / .5); }
     .tk-st-ready, .tk-chip-ready { --tk: #34d399; --tk-bg: #10211d; --tk-line: rgb(52 211 153 / .5); }
     .tk-st-blocked, .tk-chip-blocked { --tk: #fb923c; --tk-bg: #241c1a; --tk-line: rgb(251 146 60 / .5); }
+    .tk-st-paused, .tk-chip-paused { --tk: #a78bfa; --tk-bg: #1c1a2e; --tk-line: rgb(167 139 250 / .45); }
     .tk-st-cancelled, .tk-chip-cancelled { --tk: #6b7686; --tk-bg: #161b27; --tk-line: rgb(75 85 99 / .7); }
-    .tk-chip-ready, .tk-chip-doing, .tk-chip-blocked, .tk-chip-done, .tk-chip-cancelled { color: var(--tk); border-color: var(--tk-line); background: var(--tk-bg); }
+    .tk-chip-ready, .tk-chip-doing, .tk-chip-blocked, .tk-chip-paused, .tk-chip-done, .tk-chip-cancelled { color: var(--tk); border-color: var(--tk-line); background: var(--tk-bg); }
     .tk-tag { margin-left: .4rem; font-size: 10px; font-weight: 500; padding: 0 5px; border-radius: 5px; border: 1px dashed rgb(71 85 105); color: rgb(148 163 184); white-space: nowrap; }
     .tk-row { width: 100%; display: flex; align-items: center; gap: .6rem; text-align: left; padding: .65rem .8rem .65rem .7rem; border-radius: 1rem; border: 1px solid var(--tk-line, rgb(30 41 59)); border-left: 4px solid var(--tk, rgb(51 65 85)); background: rgb(15 23 42 / .6); transition: border-color .15s; }
     .tk-row:hover { border-top-color: var(--tk, rgb(71 85 105)); border-right-color: var(--tk, rgb(71 85 105)); border-bottom-color: var(--tk, rgb(71 85 105)); }
@@ -106,7 +107,13 @@
     .tk-row-main { min-width: 0; flex: 1; display: block; }
     .tk-row-title { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; color: rgb(241 245 249); overflow-wrap: anywhere; }
     .tk-row-sub { display: block; margin-top: 2px; font-size: 11px; line-height: 1.4; color: rgb(148 163 184); overflow-wrap: anywhere; }
-    .tk-st-cancelled .tk-row-title { color: rgb(148 163 184); font-weight: 500; }
+    .tk-st-cancelled .tk-row-title, .tk-st-paused .tk-row-title, .tk-node.tk-st-paused .tk-t { color: rgb(148 163 184); font-weight: 500; }
+    .tk-row.tk-st-paused, .tk-node.tk-st-paused { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; }
+    .tk-line-list { display: grid; gap: .3rem; max-height: 46vh; overflow-y: auto; padding: .1rem; }
+    .tk-line-item { display: flex; align-items: center; gap: .5rem; padding: .45rem .6rem; border: 1px solid rgb(30 41 59); border-radius: .7rem; font-size: 12px; color: rgb(226 232 240); }
+    .tk-line-item input { width: 1rem; height: 1rem; flex-shrink: 0; accent-color: #818cf8; }
+    .tk-line-item span.tk-line-name { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+    .tk-line-item.tk-line-off { opacity: .55; }
     .tk-ico { flex-shrink: 0; width: 20px; height: 20px; color: var(--tk, rgb(148 163 184)); }
     .tk-st-done .tk-ico circle { fill: var(--tk); }
     .tk-st-done .tk-ico path { stroke: var(--tk-bg); stroke-width: 2.6; }
@@ -2266,6 +2273,7 @@
         `  - 案件、關聯、非最新標記：案件的現況只看案件節點（有 \`case_id\` 的節點）上最新一筆由我寫的裁決，別處不另外記狀態。要讓一個節點或「某一筆紀錄」指向案件、其他筆記、新定義或別的知識庫，新增一筆 \`type: link\` 的紀錄：\`target_node_id\` 填來源所在的節點，\`from\` 填來源（節點 id 或那一筆紀錄的 id），\`to\` 填目標清單（節點 id、紀錄 id、案件編號，或 \`知識庫:節點ID\`），\`relation\` 寫關聯類型，內文寫說明。資料過時就加 \`stale: true\`（只有其中一段過時再加 \`quote\` 貼上那段原文），\`to\` 指向取代它的新定義或新決策；原文不要改。「非最新資料」和「廢案」不同：廢案是案件的狀態。裁決只由我寫；你有建議就寫成一般紀錄掛在案件節點上，不要自己裁決。同一個代號查到不同定義時，各建一筆辭典節點並附來源，不要自己決定哪個正確。`,
         "- **免編時間戳**：`id` 與時間戳由網站貼上時自動生成與去重，你只需提供語意清楚的英文短 slug 或標題即可。",
         "- **任務紀錄（`tasks/<id>.md`）可以直接修改**：它只放現況（`state`、`hard_deps` 硬依賴、`after` 排程偏好、`related` 一般關聯、目標、交付物、驗收）。發現更好的做法可以直接改依賴與做法；不可改變我確認過的目標原意，也不可降低交付或驗收標準（`confirmed` 列出我確認過的欄位，只有我能改這一欄）。改了目標、交付物或驗收，或把狀態改成 `done`，要同時新增一筆紀錄說明原因或附上證據。「被阻塞」不要寫進檔案，它是從硬依賴算出來的。",
+        "- **暫緩的任務（`paused: true`）不要開工**：那是我決定先放著的。只在我要求時設定或解除暫緩。",
         "- **任務地圖（`maps/<id>.md`）**：它是我在網站上排的檢視，只記哪些任務在圖上和位置。既有的地圖不要修改或刪除；我要求時可以新建一張（每個方塊都要有任務紀錄，還沒想清楚的先只填名稱）。任務之間的連線在任務紀錄裡，要改就改任務紀錄。",
         ""
       ];
@@ -7754,7 +7762,7 @@
     const TASK_STATES = { todo: "待辦", doing: "進行中", done: "完成", cancelled: "取消" };
     // The three fields the owner can mark as confirmed. Once marked, an AI may add to them but not reword them.
     const TASK_CONFIRMABLE = { goal: "目標", deliverable: "交付物", acceptance: "驗收條件" };
-    const TASK_KEYS = ["id", "title", "node", "state", "hard_deps", "after", "related", "optional", "goal", "deliverable", "acceptance", "confirmed", "updated_by", "updated_at"];
+    const TASK_KEYS = ["id", "title", "node", "state", "hard_deps", "after", "related", "optional", "paused", "goal", "deliverable", "acceptance", "confirmed", "updated_by", "updated_at"];
     const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
     function taskFromMeta(id, meta, body) {
@@ -7772,6 +7780,7 @@
         after: list(meta.after),
         related: list(meta.related),
         optional: meta.optional === true,
+        paused: meta.paused === true,
         goal: text(meta.goal),
         deliverable: text(meta.deliverable),
         acceptance: text(meta.acceptance),
@@ -7790,7 +7799,7 @@
     function taskYamlLine(key, v) {
       const q = (x) => JSON.stringify(String(x === undefined || x === null ? "" : x));
       if (key === "hard_deps" || key === "after" || key === "related" || key === "confirmed") return `${key}: [${(v || []).join(", ")}]`;
-      if (key === "optional") return v ? "optional: true" : null;
+      if (key === "optional" || key === "paused") return v ? `${key}: true` : null;
       if (key === "node" || key === "updated_by") return v ? `${key}: ${v}` : null;
       if (key === "id" || key === "state") return `${key}: ${v}`;
       if (key === "deliverable" || key === "updated_at") return v ? `${key}: ${q(v)}` : null;
@@ -7911,13 +7920,14 @@
         const inCycle = cycleOf.has(id);
         const stuck = inCycle || waitingOn.length > 0 || missing.get(id).length > 0;
         info.set(id, {
-          status: !open(id) ? t.state : stuck ? "blocked" : t.state === "doing" ? "doing" : "ready",
+          // paused: set aside on purpose. It keeps its state for when it is resumed, but is not offered as work meanwhile.
+          status: !open(id) ? t.state : t.paused ? "paused" : stuck ? "blocked" : t.state === "doing" ? "doing" : "ready",
           waitingOn,
           missing: missing.get(id),
           inCycle,
           cycle: inCycle ? cycles[cycleOf.get(id)] : null,
           early: t.state === "done" && stuck,
-          softWaiting: [...new Set(t.after || [])].filter((a) => a !== id && byId.has(a) && open(a)),
+          softWaiting: [...new Set(t.after || [])].filter((a) => a !== id && byId.has(a) && open(a) && !byId.get(a).paused),
           dependents: dependents.get(id),
           roots: [],
           deadEnds: [],
@@ -7954,6 +7964,7 @@
           const di = info.get(d);
           if (di.status === "ready" || di.status === "doing") roots.push(d);
           else if (di.status === "cancelled") note(d, "cancelled");
+          else if (di.status === "paused") note(d, "paused");
           else if (di.status === "blocked") {
             di.missing.forEach((m) => note(m, "missing"));
             if (di.inCycle) note(d, "cycle");
@@ -8008,7 +8019,7 @@
         (byId.get(a).optional ? 1 : 0) - (byId.get(b).optional ? 1 : 0)
         || (info.get(a).softWaiting.length ? 1 : 0) - (info.get(b).softWaiting.length ? 1 : 0)
         || rank.get(a) - rank.get(b));
-      const counts = { ready: 0, doing: 0, blocked: 0, done: 0, cancelled: 0, total: ids.length };
+      const counts = { ready: 0, doing: 0, blocked: 0, paused: 0, done: 0, cancelled: 0, total: ids.length };
       ids.forEach((id) => { counts[info.get(id).status] += 1; });
       return { ids, byId, info, cycles, order, next, counts };
     }
@@ -8034,7 +8045,7 @@
     }
     // </task-core>
 
-    const TASK_STATUS_LABEL = { ready: "可執行", doing: "進行中", blocked: "被阻塞", done: "完成", cancelled: "取消" };
+    const TASK_STATUS_LABEL = { ready: "可執行", doing: "進行中", blocked: "被阻塞", paused: "暫緩", done: "完成", cancelled: "取消" };
 
     // Connected: what the repo holds. Not connected: the sample tasks, or what this browser kept after the first change.
     let demoTaskMemo = { src: undefined, list: [] };
@@ -8168,7 +8179,8 @@
       if (i.status === "blocked") {
         if (i.inCycle) return `循環依賴：${[...i.cycle, i.cycle[0]].map((x) => taskTitle(a, x)).join(" → ")}`;
         if (i.missing.length) return `找不到硬依賴：${i.missing.join("、")}`;
-        return `等：${taskNames(a, i.waitingOn)}`;
+        const held = i.deadEnds.filter((e) => e.why === "paused").length;
+        return `等：${taskNames(a, i.waitingOn)}${held ? "（其中有暫緩的）" : ""}`;
       }
       if (i.status === "ready") {
         if (i.softWaiting.length) return `可以開始。排程上建議先做：${taskNames(a, i.softWaiting, 2)}`;
@@ -8176,6 +8188,10 @@
       }
       if (i.status === "doing") return i.unlocks ? `完成後往下還有 ${i.unlocks} 項` : "";
       if (i.status === "done") return i.early ? "硬依賴還沒完成就標了完成" : "";
+      if (i.status === "paused") {
+        const held = i.dependents.filter((d) => { const st = a.info.get(d).status; return st !== "done" && st !== "cancelled" && st !== "paused"; });
+        return held.length ? `不排進施工順序；仍有 ${held.length} 項任務在等它` : "不排進施工順序";
+      }
       const waiting = i.dependents.filter((d) => { const s = a.byId.get(d).state; return s !== "done" && s !== "cancelled"; });
       return waiting.length ? `仍有 ${waiting.length} 項任務把它當硬依賴` : (t.optional ? "可選支線" : "");
     }
@@ -8213,14 +8229,16 @@
         if (state.taskScope === "-" && t.node && g.nodeMap[t.node]) return false;
         if (state.taskScope && state.taskScope !== "-" && !taskRoots(t, g).includes(state.taskScope)) return false;
         if (state.taskFilter && a.info.get(id).status !== state.taskFilter) return false;
+        // paused tasks are out of sight: they come back with the 暫緩 filter, a search, or "only what is around this task"
+        if (!state.taskFilter && !q && !focus && a.info.get(id).status === "paused") return false;
         if (q && !`${t.id} ${t.title} ${t.goal} ${t.acceptance} ${t.deliverable} ${t.body}`.toLowerCase().includes(q)) return false;
         return true;
       });
     }
 
-    const TASK_STATUS_ICON = { ready: "circle-play", doing: "loader", blocked: "lock", done: "check-circle-2", cancelled: "ban" };
+    const TASK_STATUS_ICON = { ready: "circle-play", doing: "loader", blocked: "lock", paused: "circle-pause", done: "check-circle-2", cancelled: "ban" };
     // The line under a task's name always says where it stands in words, so the colour is never the only sign.
-    const TASK_STATUS_WORD = { ready: "", doing: "施工中", blocked: "", done: "完成", cancelled: "已取消" };
+    const TASK_STATUS_WORD = { ready: "", doing: "施工中", blocked: "", paused: "暫緩中", done: "完成", cancelled: "已取消" };
     function renderTaskRow(a, id, n) {
       const t = a.byId.get(id);
       const i = a.info.get(id);
@@ -9162,7 +9180,7 @@
           <div class="flex items-center gap-2">
             <i data-lucide="waypoints" class="w-4 h-4 text-cyan-300"></i>
             <h2 class="text-sm font-semibold text-slate-100">任務</h2>
-            <span class="text-[11px] text-slate-500">${c.done} / ${c.total - c.cancelled} 完成</span>
+            <span class="text-[11px] text-slate-500">${c.done} / ${c.total - c.cancelled - c.paused} 完成${c.paused ? `，另有 ${c.paused} 項暫緩` : ""}</span>
             <button type="button" id="btn-new-task" class="ml-auto inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i>新增任務</button>
           </div>`;
       if (!tasks.length) {
@@ -9178,7 +9196,7 @@
           ${a.cycles.length ? `<div class="tk-warn" id="task-cycle-warn">有 ${a.cycles.length} 組循環依賴，裡面的任務永遠等不到彼此：${a.cycles.map((cy) => escapeHtml([...cy, cy[0]].map((x) => taskTitle(a, x)).join(" → "))).join("；")}。請解除其中一條硬依賴。</div>` : ""}
           ${lostDeps.length ? `<div class="tk-warn" id="task-missing-warn">${lostDeps.length} 項任務的硬依賴指向不存在的任務紀錄：${escapeHtml(lostDeps.map((t) => `${t.title}（${a.info.get(t.id).missing.join("、")}）`).join("；"))}。</div>` : ""}
           <div class="flex flex-wrap items-center gap-1.5">
-            ${chip("", "全部", c.total)}${chip("ready", "可執行", c.ready)}${chip("doing", "進行中", c.doing)}${chip("blocked", "被阻塞", c.blocked)}${chip("done", "完成", c.done)}${c.cancelled ? chip("cancelled", "取消", c.cancelled) : ""}
+            ${chip("", "全部", c.total - c.paused)}${chip("ready", "可執行", c.ready)}${chip("doing", "進行中", c.doing)}${chip("blocked", "被阻塞", c.blocked)}${chip("done", "完成", c.done)}${c.paused ? chip("paused", "暫緩", c.paused) : ""}${c.cancelled ? chip("cancelled", "取消", c.cancelled) : ""}
             <div class="ml-auto inline-flex bg-slate-900 border border-slate-800 rounded-xl p-0.5 text-[11px]">
               ${viewBtn("list", "list", "清單")}${viewBtn("map", "waypoints", "地圖")}
             </div>
@@ -9238,6 +9256,116 @@
                 <div class="space-y-1.5 mt-1.5">${dropped.map((id) => renderTaskRow(a, id, 0)).join("")}</div>
               </details>` : ""}`}`}
         </div>`;
+    }
+
+    // Every task joined to this one by hard dependencies or scheduling preferences, in either direction: "the whole line".
+    function taskLineOf(a, id) {
+      const near = new Map();
+      const join = (x, y) => { if (!near.has(x)) near.set(x, new Set()); near.get(x).add(y); };
+      a.byId.forEach((t) => [...(t.hard_deps || []), ...(t.after || [])].forEach((d) => {
+        if (d !== t.id && a.byId.has(d)) { join(t.id, d); join(d, t.id); }
+      }));
+      const seen = new Set([id]);
+      const queue = [id];
+      while (queue.length) (near.get(queue.shift()) || []).forEach((x) => { if (!seen.has(x)) { seen.add(x); queue.push(x); } });
+      return a.order.filter((x) => seen.has(x));
+    }
+    // What one of the three whole-line actions would do to one task; null when it does not apply to it.
+    function taskLineChange(t, act) {
+      const open = t.state === "todo" || t.state === "doing";
+      if (act === "pause") return open && !t.paused ? { paused: true } : null;
+      if (act === "resume") return open && t.paused ? { paused: false } : null;
+      if (act === "cancel") return open ? { state: "cancelled", paused: false } : null;
+      return null;
+    }
+    async function writeTaskLine(ids, act) {
+      const stamp = taskStamp();
+      const jobs = [];
+      const byId = new Map(getTasks().map((t) => [t.id, t]));
+      ids.forEach((id) => {
+        const t = byId.get(id);
+        const change = t ? taskLineChange(t, act) : null;
+        if (change) jobs.push({ t, changes: { ...change, updated_by: "me", updated_at: stamp } });
+      });
+      if (!jobs.length) return { ok: true, n: 0 };
+      try {
+        if (!isGitHubConfigured()) {
+          const store = {};
+          getTasks().forEach((t) => { store[t.id] = t._raw || buildTaskMarkdown(t); });
+          jobs.forEach((j) => { store[j.t.id] = patchTaskMarkdown(store[j.t.id], j.changes); });
+          state.demoTasks = store;
+          saveJsonStorage(STORAGE_KEYS.tasks, store);
+          return { ok: true, n: jobs.length, local: true };
+        }
+        if (state.dataStatus !== "ok") throw new Error("目前離線或資料還沒讀完，要連上 GitHub 才能寫入");
+        await commitFiles({
+          adds: [],
+          updates: jobs.map((j) => ({ path: j.t._path || `tasks/${j.t.id}.md`, build: (cur) => {
+            if (cur === undefined) throw new Error(`找不到任務紀錄 ${j.t.id}，請重新整理頁面`);
+            return patchTaskMarkdown(cur, j.changes);
+          } })),
+          message: `Update tasks/${jobs[0].t.id}.md${jobs.length > 1 ? ` (and ${jobs.length - 1} more)` : ""} (author: me)`
+        });
+        return { ok: true, n: jobs.length };
+      } catch (err) {
+        return { ok: false, error: err.message || "寫入失敗" };
+      }
+    }
+    function openTaskLine(id) {
+      const a = analyzeTasks(getTasks());
+      if (!a.byId.has(id)) return;
+      const line = taskLineOf(a, id);
+      const rows = line.map((x) => {
+        const t = a.byId.get(x);
+        const open = t.state === "todo" || t.state === "doing";
+        return `
+          <label class="tk-line-item ${open ? "" : "tk-line-off"}">
+            <input type="checkbox" data-line-id="${escapeHtml(x)}" ${open ? "checked" : "disabled"} />
+            <span class="tk-line-name">${escapeHtml(t.title)}</span>
+            ${taskChip(a.info.get(x).status)}
+          </label>`;
+      }).join("");
+      const html = `
+        <div id="task-line" data-task-id="${escapeHtml(id)}" class="space-y-3">
+          <p class="tk-note">和這筆任務用硬依賴或排程偏好連在一起的任務，共 ${line.length} 筆。取消勾選的不會動；已完成或已取消的不能選。</p>
+          <div class="tk-line-list" id="task-line-list">${rows}</div>
+          <div class="tk-actions">
+            <button type="button" data-line-act="pause" class="tk-act tk-act-main">暫緩並隱藏</button>
+            <button type="button" data-line-act="resume" class="tk-act">恢復進行</button>
+            <button type="button" data-line-act="cancel" class="tk-act tk-act-danger">取消任務</button>
+          </div>
+          <p class="tk-note">暫緩：從清單、地圖和建議順序收起來，狀態保留，之後可以整條恢復。取消：標成取消，之後要一筆一筆重新開啟。</p>
+          <div class="tk-actions tk-actions-foot">
+            <button type="button" id="btn-line-back" class="tk-act">返回</button>
+          </div>
+        </div>`;
+      openRecordModal(`整條線：${a.byId.get(id).title}`, html, null);
+      const root = document.getElementById("record-body");
+      document.getElementById("btn-line-back").addEventListener("click", () => openTaskDetail(id));
+      root.querySelectorAll("[data-line-act]").forEach((b) => b.addEventListener("click", async () => {
+        if (state.taskBusy) return;
+        const act = b.getAttribute("data-line-act");
+        const picked = [...root.querySelectorAll("[data-line-id]")].filter((c) => c.checked).map((c) => c.getAttribute("data-line-id"));
+        if (!picked.length) { showToast("沒有勾選任何任務"); return; }
+        // cancelling many tasks at once asks twice; the other two can simply be undone
+        if (act === "cancel" && b.getAttribute("data-armed") !== "1") {
+          const n = picked.filter((x) => taskLineChange(a.byId.get(x), "cancel")).length;
+          b.setAttribute("data-armed", "1");
+          b.textContent = `再按一次：取消這 ${n} 筆`;
+          return;
+        }
+        state.taskBusy = true;
+        root.querySelectorAll("button, input").forEach((x) => { x.disabled = true; });
+        const res = await writeTaskLine(picked, act);
+        state.taskBusy = false;
+        const word = { pause: "暫緩", resume: "恢復", cancel: "取消" }[act];
+        if (!res.ok) showToast(`沒有寫入：${res.error}`);
+        else if (!res.n) showToast(act === "resume" ? "勾選的任務裡沒有暫緩中的" : act === "pause" ? "勾選的任務都已經是暫緩" : "沒有可以取消的任務");
+        else showToast(`已${word} ${res.n} 筆任務${act === "pause" ? "，按篩選列的「暫緩」可以找回來" : ""}`);
+        render();
+        if (res.ok && res.n) closeRecordModal();
+        else openTaskLine(id);
+      }));
     }
 
     // On a node page: the task records tied to this node.
@@ -9301,7 +9429,9 @@
         if (i.missing.length) why.push(`硬依賴指向不存在的任務紀錄：${i.missing.join("、")}。`);
         if (i.roots.length) why.push(`現在要先推進：${taskNames(a, i.roots, 5)}。`);
         i.deadEnds.filter((e) => e.why === "cancelled").forEach((e) => why.push(`前置「${taskTitle(a, e.id)}」已取消，這條路走不通，需要改依賴或重新開啟它。`));
+        i.deadEnds.filter((e) => e.why === "paused").forEach((e) => why.push(`前置「${taskTitle(a, e.id)}」暫緩中，要先恢復它才走得下去。`));
       }
+      if (i.status === "paused") why.push("這筆任務暫緩中：不會出現在清單、地圖和建議順序裡，原本的狀態保留著。要找它，按篩選列的「暫緩」。");
       if (i.early) why.push("硬依賴還沒全部完成，這筆卻已標成完成。");
       const act = (to, label, cls) => `<button type="button" data-task-state="${to}" class="tk-act ${cls || ""}">${label}</button>`;
       const actions = [
@@ -9309,6 +9439,8 @@
         t.state === "todo" || t.state === "doing" ? act("done", "標為完成", i.status === "blocked" ? "" : "tk-act-main") : "",
         t.state === "doing" ? act("todo", "退回待辦") : "",
         t.state === "done" || t.state === "cancelled" ? act("todo", "重新開啟") : "",
+        (t.state === "todo" || t.state === "doing") && !t.paused ? `<button type="button" data-task-pause="1" class="tk-act">暫緩</button>` : "",
+        (t.state === "todo" || t.state === "doing") && t.paused ? `<button type="button" data-task-pause="0" class="tk-act tk-act-main">恢復進行</button>` : "",
         t.state === "todo" || t.state === "doing" ? act("cancelled", "取消任務") : ""
       ].join("");
       const armed = state.taskDeleteArm === id;
@@ -9336,6 +9468,7 @@
           <div class="tk-actions tk-actions-foot">
             <button type="button" id="btn-task-edit" class="tk-act">編輯</button>
             <button type="button" id="btn-task-focus" class="tk-act">只看前置與下游</button>
+            <button type="button" id="btn-task-line" class="tk-act">整條線一起改…</button>
             <button type="button" id="btn-task-delete" class="tk-act tk-act-danger">${armed ? "再按一次確認刪除" : "刪除"}</button>
           </div>
           ${armed && i.dependents.length ? `<p class="tk-note">有 ${i.dependents.length} 項任務把它當硬依賴，刪除後那些任務會顯示「找不到硬依賴」。不想留下缺口的話，改用「取消任務」。</p>` : ""}
@@ -9355,6 +9488,19 @@
         render();
         openTaskDetail(id);
       }));
+      root.querySelectorAll("[data-task-pause]").forEach((b) => b.addEventListener("click", async () => {
+        if (state.taskBusy) return;
+        state.taskBusy = true;
+        root.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+        const on = b.getAttribute("data-task-pause") === "1";
+        const res = await writeTask(id, { paused: on });
+        state.taskBusy = false;
+        if (!res.ok) showToast(`沒有寫入：${res.error}`);
+        else showToast(on ? "已暫緩，這筆任務先收起來了" : "已恢復進行");
+        render();
+        openTaskDetail(id);
+      }));
+      document.getElementById("btn-task-line").addEventListener("click", () => openTaskLine(id));
       document.getElementById("btn-task-edit").addEventListener("click", () => openTaskForm(id));
       document.getElementById("btn-task-focus").addEventListener("click", () => {
         state.taskFocus = id;

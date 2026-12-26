@@ -136,13 +136,13 @@ const logMarkdown = l => ['---', `id: ${l.id}`, `target_node_id: ${l.target}`, `
 // <task-core>
 const TASK_STATES = {todo: '待辦', doing: '進行中', done: '完成', cancelled: '取消'}
 const TASK_CONFIRMABLE = {goal: '目標', deliverable: '交付物', acceptance: '驗收條件'}
-const TASK_KEYS = ['id', 'title', 'node', 'state', 'hard_deps', 'after', 'related', 'optional', 'goal', 'deliverable', 'acceptance', 'confirmed', 'updated_by', 'updated_at']
+const TASK_KEYS = ['id', 'title', 'node', 'state', 'hard_deps', 'after', 'related', 'optional', 'paused', 'goal', 'deliverable', 'acceptance', 'confirmed', 'updated_by', 'updated_at']
 function taskFromMeta(id, meta, body) {
   const txt = v => v === null || v === undefined || Array.isArray(v) ? '' : String(v)
   const list = v => [...new Set((Array.isArray(v) ? v : v === null || v === undefined || v === '' ? [] : [v]).map(x => String(x).trim()).filter(x => ID_RE.test(x)))]
   const who = txt(meta.updated_by || meta.author).trim().toLowerCase(), node = txt(meta.node).trim()
   return {id, title: txt(meta.title).trim() || id, node: ID_RE.test(node) ? node : '', state: Object.hasOwn(TASK_STATES, txt(meta.state)) ? txt(meta.state) : 'todo',
-    hard_deps: list(meta.hard_deps), after: list(meta.after), related: list(meta.related), optional: meta.optional === true,
+    hard_deps: list(meta.hard_deps), after: list(meta.after), related: list(meta.related), optional: meta.optional === true, paused: meta.paused === true,
     goal: txt(meta.goal), deliverable: txt(meta.deliverable), acceptance: txt(meta.acceptance), confirmed: list(meta.confirmed).filter(k => Object.hasOwn(TASK_CONFIRMABLE, k)),
     updated_by: who || 'ai', updated_at: txt(meta.updated_at).trim(), author: who || 'ai',
     extra: Object.keys(meta).filter(k => !TASK_KEYS.includes(k) && k !== 'author').map(k => [k, Array.isArray(meta[k]) ? meta[k].join(', ') : txt(meta[k])]), body: body || ''}
@@ -150,7 +150,7 @@ function taskFromMeta(id, meta, body) {
 function taskYamlLine(key, v) {
   const q = x => JSON.stringify(String(x ?? ''))
   if (['hard_deps', 'after', 'related', 'confirmed'].includes(key)) return `${key}: [${(v || []).join(', ')}]`
-  if (key === 'optional') return v ? 'optional: true' : null
+  if (key === 'optional' || key === 'paused') return v ? `${key}: true` : null
   if (key === 'node' || key === 'updated_by') return v ? `${key}: ${v}` : null
   if (key === 'id' || key === 'state') return `${key}: ${v}`
   if (key === 'deliverable' || key === 'updated_at') return v ? `${key}: ${q(v)}` : null
@@ -219,9 +219,9 @@ function analyzeTasks(tasks) {
   for (const id of ids) {
     const t = byId.get(id), waitingOn = hard.get(id).filter(d => stateOf(d) !== 'done'), inCycle = cycleOf.has(id)
     const stuck = inCycle || waitingOn.length > 0 || missing.get(id).length > 0
-    info.set(id, {status: !open(id) ? t.state : stuck ? 'blocked' : t.state === 'doing' ? 'doing' : 'ready', waitingOn, missing: missing.get(id), inCycle,
+    info.set(id, {status: !open(id) ? t.state : t.paused ? 'paused' : stuck ? 'blocked' : t.state === 'doing' ? 'doing' : 'ready', waitingOn, missing: missing.get(id), inCycle,
       cycle: inCycle ? cycles[cycleOf.get(id)] : null, early: t.state === 'done' && stuck,
-      softWaiting: [...new Set(t.after || [])].filter(a => a !== id && byId.has(a) && open(a)), dependents: dependents.get(id), roots: [], deadEnds: [], unlocks: 0})
+      softWaiting: [...new Set(t.after || [])].filter(a => a !== id && byId.has(a) && open(a) && !byId.get(a).paused), dependents: dependents.get(id), roots: [], deadEnds: [], unlocks: 0})
   }
   for (const id of ids) {
     const me = info.get(id), seen = new Set([id]), queue = [...me.dependents]
@@ -244,6 +244,7 @@ function analyzeTasks(tasks) {
       const di = info.get(d)
       if (di.status === 'ready' || di.status === 'doing') roots.push(d)
       else if (di.status === 'cancelled') note(d, 'cancelled')
+      else if (di.status === 'paused') note(d, 'paused')
       else if (di.status === 'blocked') {
         for (const m of di.missing) note(m, 'missing')
         if (di.inCycle) note(d, 'cycle')
@@ -279,7 +280,7 @@ function analyzeTasks(tasks) {
   const rank = new Map(order.map((id, i) => [id, i]))
   const next = order.filter(id => info.get(id).status === 'ready').sort((a, b) => (byId.get(a).optional ? 1 : 0) - (byId.get(b).optional ? 1 : 0)
     || (info.get(a).softWaiting.length ? 1 : 0) - (info.get(b).softWaiting.length ? 1 : 0) || rank.get(a) - rank.get(b))
-  const counts = {ready: 0, doing: 0, blocked: 0, done: 0, cancelled: 0, total: ids.length}
+  const counts = {ready: 0, doing: 0, blocked: 0, paused: 0, done: 0, cancelled: 0, total: ids.length}
   for (const id of ids) counts[info.get(id).status] += 1
   return {ids, byId, info, cycles, order, next, counts}
 }
@@ -489,13 +490,14 @@ function freshLogId(db, base) {
   for (let i = 1; ; i++) { const id = i === 1 ? base : `${base}-${i}`; if (!db.paths.has(`logs/${id}.md`.toLowerCase())) return id }
 }
 // ---- 任務紀錄的顯示與檢查 ----
-const TASK_STATUS = {ready: '可執行', doing: '進行中', blocked: '被阻塞', done: '完成', cancelled: '取消'}
+const TASK_STATUS = {ready: '可執行', doing: '進行中', blocked: '被阻塞', paused: '暫緩', done: '完成', cancelled: '取消'}
 const taskName = (a, id) => a.byId.has(id) ? `${a.byId.get(id).title}（${id}）` : `${id}（找不到這筆任務紀錄）`
 function taskWhy(a, id) {
   const i = a.info.get(id)
   if (i.status === 'blocked') return i.inCycle ? `循環依賴：${[...i.cycle, i.cycle[0]].join(' → ')}` : i.missing.length ? `硬依賴指向不存在的任務紀錄：${i.missing.join('、')}` : `等：${i.waitingOn.join('、')}`
   if (i.status === 'ready') return i.softWaiting.length ? `可以開始；排程上擁有者偏好先做 ${i.softWaiting.join('、')}` : '可以開始'
   if (i.status === 'done' && i.early) return '硬依賴還沒完成就標了完成'
+  if (i.status === 'paused') return '擁有者暫緩中：不要開工，也不排進建議順序'
   return ''
 }
 const taskLine = (a, id) => { const t = a.byId.get(id), why = taskWhy(a, id); return `${id} | ${TASK_STATUS[a.info.get(id).status]} | ${t.title}${t.optional ? ' | 可選支線' : ''}${t.hard_deps.length ? ' | 硬依賴：' + t.hard_deps.join(', ') : ''}${why ? ' | ' + why : ''}` }
@@ -526,6 +528,7 @@ const AUTHOR = str('你自己的名字，例如 claude、codex、gemini、chatgp
 const TASK_FIELDS = {title: str('任務名稱'), node: str('連結的筆記節點 id。說明、討論、證據都放在那個節點底下；填空字串解除連結'),
   hard_deps: strList('硬依賴：這些任務沒完成就無法開始。只放真的缺了就做不了的，不要把「想先做」放進來'), after: strList('排程偏好：建議先做的任務，不會擋住這一筆'),
   related: strList('一般關聯：只是參考，不影響執行'), optional: {type: 'boolean', description: '可選支線：做不做都不影響主線'},
+  paused: {type: 'boolean', description: '暫緩：擁有者決定先不做。任務會從網站的清單、地圖和建議順序收起來，原本的狀態保留。只在擁有者要求時設定或解除'},
   goal: str('目標：這件工作要達成什麼'), deliverable: str('交付物：做完會留下什麼'), acceptance: str('驗收條件：怎樣算做完'), body: str('做法與備註：技術路徑、注意事項。這一欄可以自由改寫')}
 const TOOLS = [
   {name: 'list_nodes', read: true, description: '列出節點（id、類型、狀態、標題、上層）。可只列某個節點的下一層，或只列根專案。寫入前先用它確認要掛在哪裡。',
@@ -681,12 +684,12 @@ const TOOLS = [
       return list.length ? list.map(n => `${n.label && n.label !== n.term ? `${n.label}（代號 ${n.term}）` : n.term} | ${n.series || '（無系列）'} | ${shownStatus(n)} | 定義：${n.summary || '（未填）'} | 適用範圍：${n.scope || '（未填）'} | 節點 ${n.id} | 來源關聯 ${linksFrom(db, n.id).length + n.sources.length} 筆${n.recordStatus !== 'retired' && open(n.term) ? ` | 同代號有 ${live(n.term).length} 個定義，待裁決` : ''}`).join('\n') : '沒有符合的代號'
     }},
   {name: 'list_tasks', read: true, description: '列出任務紀錄與算出來的現況：哪些現在可以開始、哪些被擋住和原因、建議的施工順序、有沒有循環依賴。只有硬依賴會擋住任務；排程偏好只影響建議順序。',
-    props: {status: {type: 'string', enum: Object.keys(TASK_STATUS), description: 'ready 可執行、doing 進行中、blocked 被阻塞、done 完成、cancelled 取消；不填列出全部'}, node: str('只列連到這個節點的任務'), query: str('關鍵字（名稱、目標、驗收、做法）')},
+    props: {status: {type: 'string', enum: Object.keys(TASK_STATUS), description: 'ready 可執行、doing 進行中、blocked 被阻塞、paused 暫緩、done 完成、cancelled 取消；不填列出全部'}, node: str('只列連到這個節點的任務'), query: str('關鍵字（名稱、目標、驗收、做法）')},
     async run(db, a) {
       const all = [...db.tasks.values()], an = analyzeTasks(all), q = String(a.query || '').trim().toLowerCase(), c = an.counts
       if (!all.length) return '還沒有任務紀錄。用 add_task 建立。'
       const list = an.order.filter(id => { const t = an.byId.get(id); return (!a.status || an.info.get(id).status === a.status) && (!a.node || t.node === a.node) && (!q || `${t.id}\n${t.title}\n${t.goal}\n${t.deliverable}\n${t.acceptance}\n${t.body}`.toLowerCase().includes(q)) })
-      const head = [`共 ${c.total} 筆：可執行 ${c.ready}、進行中 ${c.doing}、被阻塞 ${c.blocked}、完成 ${c.done}、取消 ${c.cancelled}`,
+      const head = [`共 ${c.total} 筆：可執行 ${c.ready}、進行中 ${c.doing}、被阻塞 ${c.blocked}、完成 ${c.done}、取消 ${c.cancelled}${c.paused ? `、暫緩 ${c.paused}` : ''}`,
         an.next.length ? `建議下一步：${an.next.slice(0, 3).map(id => taskName(an, id)).join('、')}` : '',
         ...an.cycles.map(cy => `循環依賴（裡面的任務永遠等不到彼此，需解除其中一條硬依賴）：${[...cy, cy[0]].join(' → ')}`)].filter(Boolean)
       return [...head, '', '依建議施工順序：', ...(list.length ? list.map(id => taskLine(an, id)) : ['（沒有符合的任務）'])].join('\n')
@@ -699,6 +702,7 @@ const TOOLS = [
       return [`# ${t.title}（${t.id}）`, `現況：${TASK_STATUS[i.status]}${t.optional ? '｜可選支線' : ''}｜最後更新：${t.updated_by}${t.updated_at ? ' ' + t.updated_at : ''}`,
         taskWhy(an, t.id), i.roots.length ? `要先推進：${names(i.roots)}` : '',
         ...i.deadEnds.filter(e => e.why === 'cancelled').map(e => `前置 ${taskName(an, e.id)} 已取消，這條路走不通`),
+        ...i.deadEnds.filter(e => e.why === 'paused').map(e => `前置 ${taskName(an, e.id)} 暫緩中，要擁有者恢復它才走得下去`),
         t.node ? `筆記節點：${t.node}${db.nodes.has(t.node) ? `「${db.nodes.get(t.node).title}」` : '（找不到這個節點）'}` : '筆記節點：（未連結）',
         `硬依賴：${names(t.hard_deps) || '無'}`, t.after.length ? `排程偏好（建議先做，不會擋住）：${names(t.after)}` : '', t.related.length ? `一般關聯：${names(t.related)}` : '',
         i.dependents.length ? `完成後解開：${names(i.dependents)}` : '',
@@ -742,7 +746,7 @@ const TOOLS = [
       const node = a.node ? existing(db, a.node, 'node') : '', hard = taskRefs(db, a.hard_deps, 'hard_deps', id)
       checkLoop(db, id, hard)
       const t = taskFromMeta(id, {title: need(a.title, 'title', 120), node, state: a.state === 'doing' ? 'doing' : 'todo', hard_deps: hard, after: taskRefs(db, a.after, 'after', id).filter(x => x !== id),
-        related: taskRefs(db, a.related, 'related', id).filter(x => x !== id), optional: a.optional === true, goal: longText(a.goal, 'goal'), deliverable: longText(a.deliverable, 'deliverable'),
+        related: taskRefs(db, a.related, 'related', id).filter(x => x !== id), optional: a.optional === true, paused: a.paused === true, goal: longText(a.goal, 'goal'), deliverable: longText(a.deliverable, 'deliverable'),
         acceptance: longText(a.acceptance, 'acceptance'), confirmed: [], updated_by: author, updated_at: isoNow()}, longText(a.body, 'body', BODY_LIMIT))
       await create(db, `tasks/${id}.md`, buildTaskMarkdown(t), author)
       const an = analyzeTasks([...db.tasks.values(), t])
@@ -767,6 +771,7 @@ const TOOLS = [
       if (has('hard_deps')) want.hard_deps = taskRefs(db, a.hard_deps, 'hard_deps', id)
       for (const k of ['after', 'related']) if (has(k)) want[k] = taskRefs(db, a[k], k, id).filter(x => x !== id)
       if (has('optional')) want.optional = a.optional === true
+      if (has('paused')) want.paused = a.paused === true
       for (const k of ['goal', 'deliverable', 'acceptance']) if (has(k)) want[k] = longText(a[k], k)
       if (has('body')) want.body = longText(a.body, 'body', BODY_LIMIT)
       const note = has('change_note') ? longText(a.change_note, 'change_note', 2000) : '', evidence = has('evidence') ? longText(a.evidence, 'evidence', BODY_LIMIT) : ''
@@ -832,7 +837,7 @@ author 一律填你自己的名字。狀態、等級、採用、釘選由擁有�
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 async function handle(m) {
   if (m.method === 'initialize') return {protocolVersion: VERSIONS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONS[1],
-    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.5.0'}, instructions: INSTRUCTIONS}
+    capabilities: {tools: {}}, serverInfo: {name: 'commit-verse', version: '1.6.0'}, instructions: INSTRUCTIONS}
   if (m.method === 'ping') return {}
   if (m.method === 'tools/list') return {tools: TOOLS.map(t => ({name: t.name, description: t.description, annotations: {readOnlyHint: !!t.read},
     inputSchema: {type: 'object', properties: t.props, required: t.required || []}}))}
