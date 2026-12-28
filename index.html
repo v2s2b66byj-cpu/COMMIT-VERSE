@@ -128,6 +128,9 @@
     .tk-next { border: 1px solid rgb(52 211 153 / .3); background: rgb(16 185 129 / .05); border-radius: 1rem; padding: .6rem; }
     .tk-next .tk-row + .tk-row { margin-top: .375rem; }
     .tk-note { font-size: 11px; line-height: 1.5; color: rgb(148 163 184); padding: 0 .25rem; }
+    .tk-check { display: flex; align-items: center; gap: .45rem; font-size: 12px; color: rgb(203 213 225); padding: .15rem .25rem; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+    .tk-check input { width: 16px; height: 16px; accent-color: #e3b65b; flex-shrink: 0; }
+    .tk-check-n { font-size: 11px; color: rgb(100 116 139); }
     .tk-next .tk-note { margin-top: .4rem; }
     .tk-warn { font-size: 11px; line-height: 1.5; color: #fde68a; border: 1px solid rgb(251 191 36 / .4); background: rgb(245 158 11 / .08); border-radius: .75rem; padding: .5rem .7rem; overflow-wrap: anywhere; }
     .tk-focusbar { display: flex; align-items: center; gap: .5rem; font-size: 11px; color: rgb(199 210 254); border: 1px solid rgb(129 140 248 / .4); background: rgb(99 102 241 / .1); border-radius: .75rem; padding: .4rem .7rem; }
@@ -637,6 +640,7 @@
       skill: "dag_skill_v1", // demo: the SKILL.md text kept in this browser; connected: our own last write, until the repo listing catches up
       tasks: "dag_tasks_v1", // demo only: task records kept in this browser, { [id]: file text }; null means "the sample ones"
       taskView: "dag_task_view_v1", // list or map
+      taskHideDone: "dag_task_hide_done_v1", // the task list leaves finished tasks out
       maps: "dag_maps_v1", // demo only: named task maps kept in this browser, { [id]: file text }
       taskMap: "dag_task_map_v1" // which named map was open last ("" = the automatic one)
     };
@@ -763,6 +767,7 @@
       taskMapId: String(loadJsonStorage(STORAGE_KEYS.taskMap, "") || ""), // "" = the automatic map of every task; otherwise a named map
       mapEdit: null,       // the named map being arranged: positions, new tasks and changed links that are not saved yet
       taskView: loadJsonStorage(STORAGE_KEYS.taskView, "list") === "map" ? "map" : "list",
+      taskHideDone: loadJsonStorage(STORAGE_KEYS.taskHideDone, false) === true, // list only; the 完成 filter still shows them
       taskFilter: "",      // "" = all; ready | doing | blocked | done | cancelled
       taskScope: "",       // "" = every task; a root project id; "-" = tasks not tied to a node
       taskQuery: "",
@@ -9169,10 +9174,13 @@
       const focusTask = state.taskFocus ? a.byId.get(state.taskFocus) : null;
       const plain = !state.taskFilter && !state.taskQuery.trim();
       const active = shown.filter((id) => ["ready", "doing", "blocked"].includes(a.info.get(id).status));
-      const closed = shown.filter((id) => !active.includes(id));
-      // Finished work stays in view, in gold; only cancelled tasks are folded away.
+      // Finished work stays in view, in gold, unless the owner ticked "hide finished". Asking for 完成 by name still shows it.
+      const doneShown = shown.filter((id) => a.info.get(id).status === "done");
+      const hideDone = state.taskHideDone && state.taskFilter !== "done";
+      const closed = shown.filter((id) => !active.includes(id) && !(hideDone && a.info.get(id).status === "done"));
       const finished = closed.filter((id) => a.info.get(id).status === "done");
       const dropped = closed.filter((id) => a.info.get(id).status !== "done");
+      const listed = active.length + closed.length;
       const next = a.next.filter((id) => shown.includes(id)).slice(0, 3);
       const doing = shown.filter((id) => a.info.get(id).status === "doing");
       const lostDeps = tasks.filter((t) => a.info.get(t.id).missing.length && t.state !== "done" && t.state !== "cancelled");
@@ -9239,6 +9247,12 @@
               <button type="button" id="btn-task-unfocus" class="shrink-0 text-indigo-300 hover:text-indigo-200 underline underline-offset-2">看全部</button>
             </div>` : ""}
           ${state.taskView === "map" ? (shown.length ? renderTaskMap(shown, a) : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有符合的任務。</p>`) : `
+            ${doneShown.length || state.taskHideDone ? `
+              <label class="tk-check" id="task-hide-done-row">
+                <input type="checkbox" id="task-hide-done" ${state.taskHideDone ? "checked" : ""} />
+                <span>隱藏已完成</span>
+                <span class="tk-check-n" id="task-hide-done-n">${hideDone ? `已隱藏 ${doneShown.length} 項` : state.taskHideDone ? "正在看「完成」，所以照樣顯示" : `${doneShown.length} 項`}</span>
+              </label>` : ""}
             ${plain && next.length ? `
               <section id="task-next" class="tk-next">
                 <h3 class="tk-h">建議下一步</h3>
@@ -9249,7 +9263,7 @@
               ${plain ? `<h3 class="tk-h">建議施工順序</h3>` : ""}
               ${active.map((id, n) => renderTaskRow(a, id, plain ? n + 1 : 0)).join("")}
               ${!plain ? closed.map((id) => renderTaskRow(a, id, 0)).join("") : ""}
-              ${shown.length ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有符合的任務。</p>`}
+              ${listed ? "" : `<p class="text-[11px] text-slate-500 px-1 py-4">${hideDone && doneShown.length ? "剩下的都完成了，已經隱藏。" : "沒有符合的任務。"}</p>`}
             </section>
             ${plain && finished.length ? `
               <details class="tk-closed tk-closed-done" id="task-closed" open>
@@ -9703,6 +9717,12 @@
       }));
       const scope = document.getElementById("task-scope");
       if (scope) scope.addEventListener("change", () => { state.taskScope = scope.value; render(); });
+      const hideDone = document.getElementById("task-hide-done");
+      if (hideDone) hideDone.addEventListener("change", () => {
+        state.taskHideDone = hideDone.checked;
+        saveJsonStorage(STORAGE_KEYS.taskHideDone, state.taskHideDone);
+        render();
+      });
       const pick = document.getElementById("task-map-pick");
       const askNewMap = () => {
         if (state.mapEdit && (state.mapEdit.dirty || state.mapEdit.isNew)) showToast("這張地圖有還沒儲存的修改，請先儲存或捨棄");
