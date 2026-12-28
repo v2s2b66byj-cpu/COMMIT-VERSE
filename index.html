@@ -767,7 +767,7 @@
       taskMapId: String(loadJsonStorage(STORAGE_KEYS.taskMap, "") || ""), // "" = the automatic map of every task; otherwise a named map
       mapEdit: null,       // the named map being arranged: positions, new tasks and changed links that are not saved yet
       taskView: loadJsonStorage(STORAGE_KEYS.taskView, "list") === "map" ? "map" : "list",
-      taskHideDone: loadJsonStorage(STORAGE_KEYS.taskHideDone, false) === true, // list only; the 完成 filter still shows them
+      taskHideDone: loadJsonStorage(STORAGE_KEYS.taskHideDone, false) === true, // the list and the automatic map; the 完成 filter still shows them
       taskFilter: "",      // "" = all; ready | doing | blocked | done | cancelled
       taskScope: "",       // "" = every task; a root project id; "-" = tasks not tied to a node
       taskQuery: "",
@@ -8304,7 +8304,8 @@
         view.ry = room.y;
         // zoomed out, the canvas still fills the frame, so there is room to move and to drop boxes;
         // view.w / view.h is extra room that a zoom needed to keep its point under the pointer
-        const w = Math.max(baseW, Math.ceil(wrap.clientWidth / view.z), view.w), h = Math.max(baseH, Math.ceil(wrap.clientHeight / view.z), view.h);
+        // (untouched, the frame is as tall as the map, so the map's own height is the one to use: asking the frame would only give back whatever height the last zoom left behind)
+        const w = Math.max(baseW, Math.ceil(wrap.clientWidth / view.z), view.w), h = touched() ? Math.max(baseH, Math.ceil(wrap.clientHeight / view.z), view.h) : baseH;
         canvas.style.width = `${w}px`;
         canvas.style.height = `${h}px`;
         canvas.style.transform = touched() ? `translate(${room.x}px, ${room.y}px) scale(${view.z})` : "";
@@ -9203,6 +9204,8 @@
       const finished = closed.filter((id) => a.info.get(id).status === "done");
       const dropped = closed.filter((id) => a.info.get(id).status !== "done");
       const listed = active.length + closed.length;
+      // the automatic map leaves them out too; a named map is the owner's own arrangement and always shows every box
+      const onMap = hideDone ? shown.filter((id) => a.info.get(id).status !== "done") : shown;
       const next = a.next.filter((id) => shown.includes(id)).slice(0, 3);
       const doing = shown.filter((id) => a.info.get(id).status === "doing");
       const lostDeps = tasks.filter((t) => a.info.get(t.id).missing.length && t.state !== "done" && t.state !== "cancelled");
@@ -9263,18 +9266,18 @@
               </select>` : ""}
             <input id="task-search" type="search" value="${escapeHtml(state.taskQuery)}" placeholder="搜尋任務" class="${FIELD_CLS}" />
           </div>
+          ${doneShown.length || state.taskHideDone ? `
+            <label class="tk-check" id="task-hide-done-row">
+              <input type="checkbox" id="task-hide-done" ${state.taskHideDone ? "checked" : ""} />
+              <span>隱藏已完成</span>
+              <span class="tk-check-n" id="task-hide-done-n">${hideDone ? `已隱藏 ${doneShown.length} 項` : state.taskHideDone ? "正在看「完成」，所以照樣顯示" : `${doneShown.length} 項`}</span>
+            </label>` : ""}
           ${focusTask ? `
             <div class="tk-focusbar">
               <span class="min-w-0 truncate">只顯示「${escapeHtml(focusTask.title)}」的前置與下游</span>
               <button type="button" id="btn-task-unfocus" class="shrink-0 text-indigo-300 hover:text-indigo-200 underline underline-offset-2">看全部</button>
             </div>` : ""}
-          ${state.taskView === "map" ? (shown.length ? renderTaskMap(shown, a) : `<p class="text-[11px] text-slate-500 px-1 py-4">沒有符合的任務。</p>`) : `
-            ${doneShown.length || state.taskHideDone ? `
-              <label class="tk-check" id="task-hide-done-row">
-                <input type="checkbox" id="task-hide-done" ${state.taskHideDone ? "checked" : ""} />
-                <span>隱藏已完成</span>
-                <span class="tk-check-n" id="task-hide-done-n">${hideDone ? `已隱藏 ${doneShown.length} 項` : state.taskHideDone ? "正在看「完成」，所以照樣顯示" : `${doneShown.length} 項`}</span>
-              </label>` : ""}
+          ${state.taskView === "map" ? (onMap.length ? renderTaskMap(onMap, a) : `<p class="text-[11px] text-slate-500 px-1 py-4">${hideDone && doneShown.length ? "剩下的都完成了，已經隱藏。" : "沒有符合的任務。"}</p>`) : `
             ${plain && next.length ? `
               <section id="task-next" class="tk-next">
                 <h3 class="tk-h">建議下一步</h3>
