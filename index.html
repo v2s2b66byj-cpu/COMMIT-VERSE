@@ -8289,29 +8289,49 @@
       const bar = wrap.parentNode.querySelector(".tk-zoombar");
       // Untouched, the frame is only as tall as the map. Once the view has been zoomed it takes its full height and keeps it,
       // so the frame does not change size under the pointer while zooming.
-      const frame = () => { wrap.style.height = view.z !== 1 || view.w || view.h ? "72vh" : ""; };
+      const touched = () => view.z !== 1 || view.w || view.h;
+      const frame = () => { wrap.style.height = touched() ? "72vh" : ""; };
+      // Once the view has been zoomed there is empty room all round the map, most of a frame on each side.
+      // Without it the map's top-left corner could never leave the frame's corner, so zooming out
+      // dragged everything up and to the left instead of shrinking it where it was.
+      let room = { x: 0, y: 0 };
+      const roomNow = () => (touched() ? { x: Math.round(wrap.clientWidth * 0.9), y: Math.round(wrap.clientHeight * 0.9) } : { x: 0, y: 0 });
+      const dotted = !!wrap.closest(".tk-ed");
       const paint = () => {
         frame();
+        room = roomNow();
+        view.rx = room.x;
+        view.ry = room.y;
         // zoomed out, the canvas still fills the frame, so there is room to move and to drop boxes;
         // view.w / view.h is extra room that a zoom needed to keep its point under the pointer
         const w = Math.max(baseW, Math.ceil(wrap.clientWidth / view.z), view.w), h = Math.max(baseH, Math.ceil(wrap.clientHeight / view.z), view.h);
         canvas.style.width = `${w}px`;
         canvas.style.height = `${h}px`;
-        canvas.style.transform = view.z === 1 ? "" : `scale(${view.z})`;
-        sizer.style.width = `${Math.round(w * view.z)}px`;
-        sizer.style.height = `${Math.round(h * view.z)}px`;
+        canvas.style.transform = touched() ? `translate(${room.x}px, ${room.y}px) scale(${view.z})` : "";
+        sizer.style.width = `${Math.round(w * view.z) + room.x * 2}px`;
+        sizer.style.height = `${Math.round(h * view.z) + room.y * 2}px`;
+        if (dotted) {
+          // the grid of dots covers the room round the map too, and stays lined up with the map
+          const step = 20 * view.z;
+          sizer.style.backgroundImage = "radial-gradient(rgb(51 65 85 / .55) 1px, transparent 1px)";
+          sizer.style.backgroundSize = `${step}px ${step}px`;
+          sizer.style.backgroundPosition = `${room.x}px ${room.y}px`;
+          canvas.style.backgroundImage = "none";
+        }
         if (bar) bar.querySelector(".tk-zoompct").textContent = `${Math.round(view.z * 100)}%`;
       };
       // keep the point of the map that was under (fromX, fromY) of the frame under (toX, toY) after the change
       const zoomTo = (z, toX, toY, fromX = toX, fromY = toY) => {
         const next = Math.min(MAP_ZOOM_MAX, Math.max(MAP_ZOOM_MIN, z));
-        const cx = (wrap.scrollLeft + fromX) / view.z, cy = (wrap.scrollTop + fromY) / view.z;
+        const cx = (wrap.scrollLeft + fromX - room.x) / view.z, cy = (wrap.scrollTop + fromY - room.y) / view.z;
         view.z = Math.abs(next - 1) < 0.02 ? 1 : next;
-        const sl = Math.max(0, cx * view.z - toX), st = Math.max(0, cy * view.z - toY);
         view.w = view.w || 1; // from here on the frame keeps its full height
         frame();
-        view.w = Math.ceil((sl + wrap.clientWidth) / view.z);
-        view.h = Math.ceil((st + wrap.clientHeight) / view.z);
+        const around = roomNow();
+        const sl = Math.max(0, cx * view.z + around.x - toX), st = Math.max(0, cy * view.z + around.y - toY);
+        // the canvas reaches at least the right and bottom edges of the frame, so a box can be dropped anywhere in sight
+        view.w = Math.max(1, Math.ceil((sl - around.x + wrap.clientWidth) / view.z));
+        view.h = Math.max(1, Math.ceil((st - around.y + wrap.clientHeight) / view.z));
         paint();
         wrap.scrollLeft = sl;
         wrap.scrollTop = st;
@@ -8406,10 +8426,11 @@
           view.w = 0;
           view.h = 0;
           paint();
-          wrap.scrollLeft = 0;
-          wrap.scrollTop = 0;
-          view.sl = 0;
-          view.st = 0;
+          // in the middle of the frame (at 100% the frame is only as big as the map, and the map sits where it always did)
+          wrap.scrollLeft = Math.max(0, room.x + (right * view.z - wrap.clientWidth) / 2);
+          wrap.scrollTop = Math.max(0, room.y + (bottom * view.z - wrap.clientHeight) / 2);
+          view.sl = wrap.scrollLeft;
+          view.st = wrap.scrollTop;
         }
       }));
     }
@@ -8676,7 +8697,8 @@
     // A free place for one more box, starting from the corner of what is on screen.
     function mapFreeSpot(e) {
       const view = mapViewOf(e.id);
-      const x0 = mapSnap(view.sl / view.z + 30), y0 = mapSnap(view.st / view.z + 30);
+      // the top-left of what is in sight, in map units (rx, ry: the empty room round a zoomed map)
+      const x0 = mapSnap(Math.max(0, view.sl - (view.rx || 0)) / view.z + 30), y0 = mapSnap(Math.max(0, view.st - (view.ry || 0)) / view.z + 30);
       let x = x0, y = y0;
       const taken = () => Object.values(e.pos).some((p) => Math.abs(p.x - x) < MAP_W + 10 && Math.abs(p.y - y) < MAP_H + 10);
       for (let n = 0; taken() && n < 400; n++) {
